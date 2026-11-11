@@ -1,0 +1,120 @@
+.osm-map {
+    width: 100%;
+    height: 100%;
+    min-height: 400px;
+    background: #0b121d;
+    border-radius: 10px;
+}
+
+.medidor-icon-wrapper {
+    background: transparent;
+    border: none;
+}
+
+.medidor-pin {
+    width: 20px;
+    height: 20px;
+    display: grid;
+    place-items: center;
+    background: color-mix(in srgb, var(--pin-color) 20%, transparent);
+    border: 1px solid var(--pin-color);
+    border-radius: 50%;
+    box-shadow: 0 0 12px color-mix(in srgb, var(--pin-color) 45%, transparent);
+}
+
+.medidor-pin span {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--pin-color);
+}
+
+.medidor-popup-container .leaflet-popup-content-wrapper,
+.medidor-popup-container .leaflet-popup-tip {
+    background: #111d2c;
+    color: #e5edf7;
+}
+
+.medidor-popup-container .leaflet-popup-content-wrapper {
+    border: 1px solid #34445a;
+    border-radius: 12px;
+    box-shadow: 0 8px 30px #0008;
+}
+
+.medidor-popup-container .leaflet-popup-content {
+    margin: 0;
+    width: 250px !important;
+}
+
+.medidor-popup {
+    padding: 16px;
+    font-family: Arial, sans-serif;
+}
+
+.popup-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.popup-caption {
+    display: block;
+    color: #91a4ba;
+    font-size: 10px;
+    letter-spacing: 1px;
+}
+
+.popup-header h3 {
+    margin: 6px 0 0;
+    font-size: 17px;
+    color: #f1f5f9;
+}
+
+.popup-status {
+    color: #20c9b7;
+    background: #20c9b71a;
+    border: 1px solid #20c9b744;
+    border-radius: 20px;
+    padding: 4px 8px;
+    font-size: 10px;
+}
+
+.popup-status.warning {
+    color: #f5b942;
+    background: #f5b9421a;
+    border-color: #f5b94255;
+}
+
+.popup-divider {
+    height: 1px;
+    background: #2d3b4e;
+    margin: 14px 0;
+}
+
+.popup-consumo {
+    margin-top: 5px;
+    font-size: 25px;
+    font-weight: 700;
+    color: #20c9b7;
+}
+
+.popup-footer {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid #2d3b4e;
+    color: #91a4ba;
+    font-size: 10px;
+}
+
+.live-dot {
+    width: 7px;
+    height: 7px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: #20c9b7;
+    box-shadow: 0 0 8px #20c9b7;
+}

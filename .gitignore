@@ -42,4 +42,4 @@ next-env.d.ts
 *.pid
 frontend/AGENTS.md
 frontend/CLAUDE.md
-frontend/README.md
+frontend/README.md-

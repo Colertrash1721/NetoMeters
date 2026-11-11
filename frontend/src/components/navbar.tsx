@@ -13,27 +13,27 @@ const menuItems = [
   },
   {
     name: "Medidores",
-    href: "/medidores",
+    href: "/dashboard/medidores",
     icon: "bx-tachometer",
   },
   {
     name: "Análisis",
-    href: "/analisis",
+    href: "/dashboard/analisis",
     icon: "bx-line-chart",
   },
   {
     name: "Reportes",
-    href: "/reportes",
+    href: "/dashboard/reportes",
     icon: "bx-file",
   },
   {
     name: "Alarmas",
-    href: "/alarmas",
+    href: "/dashboard/alarmas",
     icon: "bx-error",
   },
   {
     name: "Configuración",
-    href: "/settings",
+    href: "/dashboard/configuracion",
     icon: "bx-cog",
   },
 ];
@@ -63,8 +63,7 @@ export default function Navbar() {
       <div className="flex flex-col gap-2">
         {menuItems.map((item) => {
           const isActive =
-            pathname === item.href ||
-            pathname.startsWith(`${item.href}/`);
+            pathname === item.href;
 
           return (
             <Link
