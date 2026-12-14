@@ -52,7 +52,7 @@ export default function MetersBoard({
                             <th className='p-2'>ID</th>
                             <th className='p-2'>Nombre</th>
                             <th className='p-2'>Estado</th>
-                            <th className='p-2'>Última Lectura</th>
+                            <th className='p-2'>Última comunicación</th>
                             <th className='p-2'>Último consumo</th>
                         </tr>
                     </thead>
@@ -85,7 +85,7 @@ export default function MetersBoard({
                                     </button>
                                 </td>
 
-                                <td className='p-2'>{meter.lastLecture}</td>
+                                <td className='p-2'>{meter.lastLecture === '—' ? '—' : new Date(meter.lastLecture).toLocaleString('es-DO')}</td>
                                 <td className='p-2'>{meter.consumeToday}</td>
                             </tr>
                         ))}

@@ -13,7 +13,7 @@ from sqlalchemy import text
 
 from infra.db import Session, engine
 from infra.secret import jwt_secret
-from modules import alerts, analytics, auth, companies, meters
+from modules import alerts, analytics, auth, companies, live, meters
 from modules.catalog import UNITS, populate
 
 logger = logging.getLogger(__name__)
@@ -40,17 +40,21 @@ async def lifespan(app):
     with Session(engine) as db:
         populate(db)
         db.commit()
+    listener = asyncio.create_task(live.listen())
     task = asyncio.create_task(background_tasks())
     try:
         yield
     finally:
+        listener.cancel()
+        with suppress(asyncio.CancelledError):
+            await listener
         task.cancel()
         with suppress(asyncio.CancelledError):
             await task
 
 
 app = FastAPI(title="NetoMeters API", version="1.0.0", lifespan=lifespan)
-for module in (auth, companies, meters, alerts, analytics):
+for module in (auth, companies, live, meters, alerts, analytics):
     app.include_router(module.router)
 
 

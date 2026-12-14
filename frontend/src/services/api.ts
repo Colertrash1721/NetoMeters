@@ -14,7 +14,7 @@ export type Meter = {
     lastLecture: string; consumeToday: string; unit: string
     source?: string | null; options?: Record<string, unknown>
 }
-export type Reading = { id: number; timestamp: string; value: number; unit: string; measurement_type: string }
+export type Reading = { id: number; timestamp: string; value: number; unit: string; measurement_type: string; metadata?: { protocol?: string; total_l?: number; battery_v?: number; rssi?: number; status?: number; alarm?: number } }
 
 export class ApiError extends Error {
     constructor(public status: number, message: string) {
@@ -48,9 +48,9 @@ export function useApi<T>(path: string | null, refreshMs = 0) {
     useEffect(() => {
         if (!path) return
         let current = true
-        let busy = false
+        let busy = false, pending = false
         async function load(query: string) {
-            if (busy) return
+            if (busy) { pending = true; return }
             busy = true
             try {
                 const data = await api<T>(query)
@@ -59,11 +59,19 @@ export function useApi<T>(path: string | null, refreshMs = 0) {
                 if (current) setResult({ path: query, revision, error: error as Error })
             } finally {
                 busy = false
+                if (current && pending) { pending = false; void load(query) }
             }
         }
         void load(path)
         const timer = refreshMs ? window.setInterval(() => void load(path), refreshMs) : undefined
-        return () => { current = false; window.clearInterval(timer) }
+        const update = () => { void load(path!) }
+        const live = ['/meters', '/dashboard', '/readings', '/analysis', '/alerts', '/reports/activity'].includes(path.split('?')[0])
+        if (live) window.addEventListener('nm-change', update)
+        return () => {
+            current = false
+            window.clearInterval(timer)
+            window.removeEventListener('nm-change', update)
+        }
     }, [path, revision, refreshMs])
     const match = path && result?.path === path
     return { data: match ? result.data : undefined, error: match && result.revision === revision ? result.error : undefined,

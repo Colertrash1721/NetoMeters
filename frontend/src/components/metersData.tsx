@@ -61,9 +61,14 @@ export default function MetersData({ meter }: MetersDataProps) {
         color: 'bg-gray-700 text-gray-300'
     }
 
+    const gas = entries?.find(row => row.metadata?.protocol === 'ZYMSG')?.metadata
     const metrics = [
         { title: 'Consumo', value: metric('consumption'), description: 'Último consumo registrado', icon: 'bx-gauge' },
-        ...metricLabels.map(([title, type]) => ({ title, value: metric(type), description: 'Última medición registrada', icon: 'bx-pulse' })),
+        ...(meter.service === 'gas' && gas && typeof gas.total_l === 'number' && typeof gas.status === 'number' ? [
+            { title: 'Acumulado', value: (gas.total_l / 1000).toFixed(3) + ' m³', description: 'Contador del equipo', icon: 'bx-gauge' },
+            { title: 'Batería', value: gas.battery_v + ' V', description: 'Señal ' + gas.rssi + ' dBm', icon: 'bx-battery' },
+            { title: 'Válvula', value: ['Abierta', 'Cerrada', 'Sin definir', 'Anómala'][gas.status & 3], description: gas.alarm ? 'Código de alarma ' + gas.alarm : 'Sin alarmas del equipo', icon: 'bx-info-circle' }
+        ] : metricLabels.map(([title, type]) => ({ title, value: metric(type), description: 'Última medición registrada', icon: 'bx-pulse' }))),
     ]
     if (result.error || !result.data) return <RequestStatus {...result} />
 
@@ -122,11 +127,11 @@ export default function MetersData({ meter }: MetersDataProps) {
                     <div>
 
                         <p className="text-xs">
-                            Última lectura
+                            Última comunicación
                         </p>
 
                         <p className="text-sm text-gray-200">
-                            {meter.lastLecture}
+                            {meter.lastLecture === '—' ? '—' : new Date(meter.lastLecture).toLocaleString('es-DO')}
                         </p>
 
                     </div>
@@ -420,7 +425,7 @@ export default function MetersData({ meter }: MetersDataProps) {
                             ['Código', meter.code],
                             ['Nombre', meter.name],
                             ['Ubicación', meter.location],
-                            ...metricLabels.map(([label, type]) => [label, metric(type)]),
+                            ...metrics.slice(1).map(item => [item.title, item.value]),
                             ['Instalación', meter.installed_on]
                         ].map(([label, value]) => (
 

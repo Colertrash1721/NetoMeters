@@ -1,0 +1,25 @@
+services:
+  gas-udp:
+    image: netometers-backend:local
+    user: "10001:10001"
+    command: ["python", "/app/zymsg.py"]
+    environment:
+      STATE_DIR: /state
+      GAS_SOURCE_NETWORKS: ${GAS_SOURCE_NETWORKS:-}
+      ZYMSG_ROUTES: ${ZYMSG_ROUTES:-}
+    depends_on:
+      backend:
+        condition: service_healthy
+    volumes:
+      - ./zymsg.py:/app/zymsg.py:ro
+      - database_secret:/database-secret:ro
+      - backend_state:/state:ro
+    networks: [data, app]
+    ports:
+      - "${GAS_BIND:-0.0.0.0}:20131:20131/udp"
+    restart: unless-stopped
+    logging:
+      options:
+        max-size: "5m"
+        max-file: "3"
+
