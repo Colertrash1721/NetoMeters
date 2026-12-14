@@ -1,105 +1,121 @@
 # NetoMeters
 
-Smart energy consumption monitoring and management platform.
+Plataforma multiempresa para registrar medidores de electricidad, agua y gas, recibir lecturas HTTP y consultar consumos, históricos, alarmas y reportes.
 
-> **Project status:** Frontend in development. Backend architecture and technology stack are still being evaluated.
+## Arranque
 
-## About
+~~~bash
+docker compose up -d --build --wait
+~~~
 
-**NetoMeters** is a web application designed to provide intelligent monitoring of energy consumption through a modern and intuitive interface.
+- Abre [NetoMeters](http://localhost:3000), selecciona **Regístrate** y crea tu empresa con los servicios que utilizará.
+- Guarda el código de recuperación. En **Configuración → Usuarios** puedes crear operadores, visualizadores y administradores.
+- En **Configuración → Medidores**, registra el primer equipo y guarda su token individual.
+- Consulta la API en [Swagger](http://localhost:8000/docs) o descarga [OpenAPI](http://localhost:8000/openapi.json).
 
-The project currently focuses on the frontend experience, with plans to integrate a backend and real-time data services in future development stages.
+Compose genera los secretos y Alembic aplica las migraciones al iniciar. PostgreSQL escucha en la red interna. Al reiniciar o recrear los servicios, Compose reutiliza los volúmenes de datos, credenciales y estado. `docker compose down` conserva los volúmenes. `docker compose down -v` los elimina.
 
-## Tech Stack
+Copia `.env.example` a `.env` si quieres cambiar puertos o restricciones de origen. El primer build descarga las imágenes y dependencias. Los módulos funcionan sin servicios auxiliares. El mapa base obtiene teselas de OpenStreetMap cuando hay medidores geolocalizados y acceso a Internet.
 
-### Frontend
+### Administración global y datos iniciales
 
-- [Next.js](https://nextjs.org/)
-- [Tailwind CSS](https://tailwindcss.com/)
+~~~bash
+docker compose exec backend /app/entrypoint.sh python -m infra.admin superadmin admin@tu-dominio.com
+docker compose exec backend /app/entrypoint.sh python -m infra.admin demo demo@tu-dominio.com
+~~~
 
-### Backend
+Introduce una contraseña cuando se solicite y guarda el código de recuperación. El comando `superadmin` crea una cuenta que puede listar, suspender y reactivar empresas desde su tablero. El comando opcional `demo` carga lecturas y alarmas en una empresa independiente. Las empresas registradas desde la web empiezan con datos vacíos.
 
-> Not implemented yet. The backend technology and architecture are currently being evaluated.
+## Arquitectura
 
-## Current Features
+| Carpeta | Responsabilidad |
+| --- | --- |
+| `backend/modules/` | Autenticación, empresas, usuarios, medidores, ingestión, alertas, análisis y reportes. |
+| `backend/infra/` | SQLAlchemy, migraciones Alembic, conexión PostgreSQL y aprovisionamiento. |
+| `backend/test/` | Pruebas de validación y del ciclo de empresas y dispositivos. |
+| `frontend/src/app/` | Rutas Next.js y acceso a FastAPI mediante el proxy del mismo origen. |
+| `frontend/src/components/` | Formularios, tablero, mapas Leaflet, gráficos Recharts y tablas. |
+| `frontend/src/services/` | Cliente HTTP, tipos y presentación. |
 
-- Modern and responsive user interface
-- Energy consumption monitoring interface
-- Dashboard-oriented design
-- Responsive layouts
-- Reusable UI components
+FastAPI y Pydantic validan las entradas. En cada petición el servidor obtiene la empresa y el rol de la sesión. El registro crea la empresa y su primer administrador en la misma transacción. El administrador de empresa gestiona su organización, usuarios, medidores y alarmas. Operadores y visualizadores tienen acceso a los módulos de lectura. El superadministrador usa una cuenta sin empresa para operar a nivel global.
 
-## Getting Started
+Las contraseñas usan Argon2id. Los JWT de acceso duran 15 minutos y se vinculan a sesiones revocables. El navegador usa cookies HttpOnly y SameSite Strict. Los clientes HTTP pueden enviar el JWT como `Authorization: Bearer` y renovar con el campo `refresh_token`. La renovación rota el token. El cierre de sesión, la revocación y el cambio de contraseña invalidan sesiones. La recuperación funciona con códigos de un solo uso. Un administrador puede emitir códigos de 30 minutos para sus usuarios activos.
 
-### Prerequisites
+### Modelo relacional
 
-Make sure you have installed:
+| Tablas | Datos |
+| --- | --- |
+| `companies`, `company_services`, `meter_types` | Empresa, contacto, datos fiscales y servicios habilitados. |
+| `users`, `roles`, `permissions`, `sessions`, `password_recovery` | Identidades, permisos, sesiones y hashes de recuperación. |
+| `meters`, `meter_configurations`, `device_credentials` | Ubicación, instalación, estado, origen, opciones y hash del token. |
+| `meter_readings` | Medidor, instante de medición y recepción, métrica, valor, unidad y metadatos. |
+| `alerts`, `alert_rules` | Alarmas persistidas y reglas por empresa o medidor. |
+| `report_activity`, `audit_logs` | Programación, resultados, exportaciones y operaciones administrativas. |
 
-- Node.js
-- npm
+Las lecturas tienen una restricción única por medidor, métrica e instante, y un índice que permite consultar ventanas históricas. El código visible del medidor es único dentro de su empresa. Los usuarios revocados y medidores retirados conservan sus referencias históricas.
 
-### Installation
+## API
 
-Clone the repository:
+| Ruta | Operaciones |
+| --- | --- |
+| `/api/auth/{register,login,refresh,logout,recover}` | POST para registro, inicio de sesión, renovación, cierre y recuperación. |
+| `/api/auth/me` | GET de usuario, empresa y servicios. |
+| `/api/company` | GET y PUT de empresa y servicios. |
+| `/api/platform/companies`, `/api/platform/companies/{id}` | GET de empresas y PATCH para suspender o reactivar. |
+| `/api/users`, `/api/users/{id}`, `/api/users/{id}/recovery` | GET y POST de usuarios, PUT de datos y rol, DELETE para revocar y POST para emitir un código. |
+| `/api/meters`, `/api/meters/{id}`, `/api/meters/{id}/credential` | GET y POST de inventario, GET de detalle, PUT, DELETE y POST para rotar el token. |
+| `/api/telemetry`, `/api/readings` | POST de lecturas y GET de históricos. |
+| `/api/dashboard`, `/api/analysis` | GET de indicadores y agregados. |
+| `/api/alerts`, `/api/alerts/{id}/resolve` | GET de alarmas y POST para resolver. |
+| `/api/alert-rules`, `/api/alert-rules/{id}` | GET y POST de reglas y DELETE por ID. |
+| `/api/reports/activity`, `/api/reports/activity/{id}` | GET de actividad, POST para registrar la exportación o programación y GET del resultado programado. |
+| `/health` | GET de salud de la API y de la conexión con PostgreSQL. |
 
-```bash
-git clone https://github.com/YOUR_USERNAME/netometers.git
-cd netometers
-```
+Los históricos permiten filtrar por `meter_id`, `service`, `measurement_type`, `location`, `start` inclusivo y `end` exclusivo. Los instantes incluyen zona horaria. Usa `limit` y `before_id` para paginar. Análisis acepta `service`, `days`, `end` y `zone`. Las fechas de agregación y de reportes se interpretan en Santo Domingo. El servidor genera reportes programados y muestra su descarga cuando estén listos.
 
-Install dependencies:
+Las reglas de límite se aplican a cada lectura. La detección de anomalías compara el incremento de consumo con el promedio de hasta 20 lecturas previas y requiere al menos cinco. La pérdida de comunicación se evalúa en segundo plano con un plazo inicial de una hora, configurable mediante una regla `offline` en segundos. Los registros de alarmas quedan disponibles para futuras integraciones de notificaciones.
 
-```bash
-npm install
-```
+## Conectar medidores
 
-Run the development server:
+1. Habilita el servicio y registra el equipo en **Configuración → Medidores**.
+2. Copia el ID UUID y el token. Configura en la pasarela o el medidor la URL del servidor, por ejemplo `http://SERVIDOR:8000/api/telemetry` para una red local. En un despliegue con proxy TLS usa su URL HTTPS.
+3. Si quieres limitar orígenes, registra la IP o CIDR en la ficha o configura una lista por servicio en `.env`. Al aplicar ambos filtros se exige coincidencia en los dos. La aplicación comprueba la IP de la conexión directa. Una URL en la ficha documenta el origen de un emisor HTTP.
+4. Envía una solicitud por métrica. `consumption` es el incremento del intervalo. Si el dispositivo usa un contador acumulativo, calcula el incremento en la pasarela antes de enviarlo.
 
-```bash
-npm run dev
-```
+| Servicio | Métricas y unidades |
+| --- | --- |
+| Electricidad | `consumption` kWh, `voltage` V, `current` A, `power` kW, `power_factor` 1, `temperature` °C, `humidity` %. |
+| Agua y gas | `consumption` m³, `flow` m³/h, `pressure` bar. |
 
-Open your browser and visit:
+~~~bash
+curl -X POST http://localhost:8000/api/telemetry \
+  -H "Authorization: Bearer ${DEVICE_TOKEN}" \
+  -H 'Content-Type: application/json' \
+  -d "{\"meter_id\":\"${METER_ID}\",\"timestamp\":\"$(date -u +%FT%TZ)\",\"measurement_type\":\"consumption\",\"value\":2.3,\"unit\":\"kWh\",\"metadata\":{\"gateway\":\"pasarela-1\"}}"
+~~~
 
-```text
-http://localhost:3000
-```
+Si el mismo valor, unidad y metadatos llegan con una clave existente, la API devuelve el ID anterior y `duplicate: true`. Un contenido distinto para esa clave devuelve `409`. Una lectura inválida devuelve `422`. El token funciona solamente para el medidor al que se asignó.
 
-## 📁 Project Structure
+| Variable | Uso |
+| --- | --- |
+| `WEB_PORT`, `API_PORT`, `API_BIND` | Puertos publicados y dirección de escucha de la API. |
+| `ELECTRICITY_SOURCE_NETWORKS`, `WATER_SOURCE_NETWORKS`, `GAS_SOURCE_NETWORKS` | Listas opcionales de IP/CIDR separadas por espacios. |
+| `JWT_SECRET` | Secreto opcional de 32 caracteres o más. Compose genera y conserva uno si queda vacío. |
+| `SECURE_COOKIES` | Define `1` cuando la interfaz se sirve mediante HTTPS. |
+| `DATABASE_URL`, `STATE_DIR` | Configuración interna de Python resuelta por Compose. |
+| `BACKEND_URL` | Destino del proxy Next.js al compilar. Compose usa `http://backend:8000`. |
 
-```text
-netometers/
-├── public/
-│   └── assets/
-├── src/
-│   └── app/
-├── .gitignore
-├── package.json
-├── README.md
-└── ...
-```
+## Pruebas
 
-> The project structure may change as development progresses.
+~~~bash
+cd backend
+python -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python -m unittest discover -s test -v
+~~~
 
-## 🗺️ Roadmap
+Para ejecutar las pruebas de integración contra una instancia PostgreSQL de pruebas iniciada con Compose, ejecuta `NETOMETERS_TEST_URL=http://localhost:8000 .venv/bin/python -m unittest discover -s test -v` desde `backend/`. La suite crea empresas aisladas y conserva sus datos para inspección. Las comprobaciones de frontend son `npm run lint`, `npx tsc --noEmit` y `npm run build` desde `frontend/`.
 
-- [x] Initial frontend setup
-- [x] Main UI development
-- [x] Responsive design
-- [ ] Define backend architecture
-- [ ] Implement backend API
-- [ ] Database integration
-- [ ] Authentication and authorization
-- [ ] Real-time consumption data
-- [ ] Energy consumption analytics
-- [ ] Alerts and notifications
-- [ ] Production deployment
+## Créditos
 
-## Author
-
-- **Steven Cruz**
-- **ESC-Group**
-
----
-
-*Built as part of the NetoMeters project.*
+Steven Cruz · ESC-Group

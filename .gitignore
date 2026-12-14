@@ -30,6 +30,7 @@ yarn-error.log*
 
 # env files
 .env*
+!.env.example
 
 # vercel
 .vercel
@@ -43,3 +44,8 @@ next-env.d.ts
 frontend/AGENTS.md
 frontend/CLAUDE.md
 frontend/README.md-
+# Python
+.venv/
+backend/.state/
+backend/*.db
+__pycache__/

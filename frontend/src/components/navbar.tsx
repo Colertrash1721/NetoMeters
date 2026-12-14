@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import "boxicons/css/boxicons.min.css";
+import { useIdentity } from "./session";
 
 const menuItems = [
   {
@@ -40,6 +40,9 @@ const menuItems = [
 
 export default function Navbar() {
   const pathname = usePathname();
+  const { user } = useIdentity();
+  const items = menuItems.filter(({ href }) => user.role === "superadmin" ? href === "/dashboard" :
+    href !== "/dashboard/configuracion" || user.role === "admin");
 
   return (
     <nav className="flex h-full w-full flex-col bg-[#111c2e] px-4 py-6 border-r border-gray-700">
@@ -61,7 +64,7 @@ export default function Navbar() {
 
       {/* Navigation */}
       <div className="flex flex-col gap-2">
-        {menuItems.map((item) => {
+        {items.map((item) => {
           const isActive =
             pathname === item.href;
 
@@ -81,7 +84,7 @@ export default function Navbar() {
                 }
               `}
             >
-              <i
+              <i aria-hidden="true"
                 className={`
                   bx ${item.icon} text-xl
                   transition-colors duration-200

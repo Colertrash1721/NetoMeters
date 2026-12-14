@@ -1,0 +1,80 @@
+{
+  "meters": [
+    {
+      "id": 1,
+      "name": "NT-001",
+      "status": "Activo",
+      "lastLecture": "2024-06-01 10:00:00",
+      "consumeToday": "24.8 kWh",
+      "location": "18.4896, -69.9864",
+      "voltage": "220V",
+      "current": "10A",
+      "power": "2.2 kW",
+      "temperature": "25°C",
+      "humidity": "60%",
+      "instlationDate": "2023-01-15",
+      "datas": [
+        { "timestamp": "2024-06-01 10:00:00", "value": 24.8 },
+        { "timestamp": "2024-06-01 09:00:00", "value": 23.5 },
+        { "timestamp": "2024-06-01 08:00:00", "value": 22.1 }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "NT-002",
+      "status": "Alerta",
+      "lastLecture": "2024-06-01 10:00:00",
+      "consumeToday": "58.2 kWh",
+      "location": "18.4950, -69.9800",
+      "voltage": "220V",
+      "current": "15A",
+      "power": "3.3 kW",
+      "temperature": "30°C",
+      "humidity": "55%",
+      "instlationDate": "2023-02-20",
+      "datas": [
+        { "timestamp": "2024-06-01 10:00:00", "value": 58.2 },
+        { "timestamp": "2024-06-01 09:00:00", "value": 57.1 },
+        { "timestamp": "2024-06-01 08:00:00", "value": 56.5 }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "NT-003",
+      "status": "Activo",
+      "lastLecture": "2024-06-01 10:00:00",
+      "consumeToday": "19.4 kWh",
+      "location": "18.4820, -69.9920",
+      "voltage": "220V",
+      "current": "8A",
+      "power": "1.8 kW",
+      "temperature": "28°C",
+      "humidity": "65%",
+      "instlationDate": "2023-03-10",
+      "datas": [
+        { "timestamp": "2024-06-01 10:00:00", "value": 19.4 },
+        { "timestamp": "2024-06-01 09:00:00", "value": 18.9 },
+        { "timestamp": "2024-06-01 08:00:00", "value": 18.2 }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "NT-004",
+      "status": "Alerta",
+      "lastLecture": "2024-06-01 10:00:00",
+      "consumeToday": "63.1 kWh",
+      "location": "18.5000, -69.9950",
+      "voltage": "220V",
+      "current": "20A",
+      "power": "4.4 kW",
+      "temperature": "32°C",
+      "humidity": "50%",
+      "instlationDate": "2023-04-05",
+      "datas": [
+        { "timestamp": "2024-06-01 10:00:00", "value": 63.1 },
+        { "timestamp": "2024-06-01 09:00:00", "value": 62.5 },
+        { "timestamp": "2024-06-01 08:00:00", "value": 61.8 }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,80 @@
+services:
+  initialize:
+    image: netometers-backend:local
+    build: ./backend
+    command: ["initialize-secrets"]
+    network_mode: none
+    volumes:
+      - database_secret:/database-secret
+      - backend_state:/state
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: netometers
+      POSTGRES_USER: netometers
+      POSTGRES_PASSWORD_FILE: /database-secret/password
+    volumes:
+      - database_data:/var/lib/postgresql/data
+      - database_secret:/database-secret:ro
+    networks: [data]
+    depends_on:
+      initialize:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "netometers", "-d", "netometers"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+    restart: unless-stopped
+  backend:
+    image: netometers-backend:local
+    build: ./backend
+    user: "10001:10001"
+    environment:
+      STATE_DIR: /state
+      JWT_SECRET: ${JWT_SECRET:-}
+      SECURE_COOKIES: ${SECURE_COOKIES:-0}
+      ELECTRICITY_SOURCE_NETWORKS: ${ELECTRICITY_SOURCE_NETWORKS:-}
+      WATER_SOURCE_NETWORKS: ${WATER_SOURCE_NETWORKS:-}
+      GAS_SOURCE_NETWORKS: ${GAS_SOURCE_NETWORKS:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - backend_state:/state
+      - database_secret:/database-secret:ro
+    networks: [data, app]
+    ports:
+      - "${API_BIND:-0.0.0.0}:${API_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+  frontend:
+    build: ./frontend
+    environment:
+      HOSTNAME: "0.0.0.0"
+    networks: [app]
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000').then(r => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+    restart: unless-stopped
+
+networks:
+  data:
+    internal: true
+  app:
+
+volumes:
+  database_data:
+  database_secret:
+  backend_state:
