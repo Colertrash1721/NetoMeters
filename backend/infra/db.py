@@ -116,6 +116,9 @@ class Meter(Base):
     installed_on = Column(String(10), nullable=False)
     deleted = Column(Boolean, nullable=False, default=False)
     last_seen = Column(DateTime(timezone=True))
+    last_report_at = Column(DateTime(timezone=True))
+    gas_status = Column(Integer)
+    gas_alarm = Column(Integer)
     created_at = created()
 
 
@@ -188,3 +191,15 @@ class ReportActivity(Base):
     company_id = Column(ForeignKey("companies.id"), nullable=False, index=True)
     details = Column(JSON, nullable=False)
     created_at = created()
+
+class GasQuery(Base):
+    __tablename__ = "gas_queries"
+    id = identifier()
+    meter_id = Column(ForeignKey("meters.id"), nullable=False, index=True)
+    user_id = Column(ForeignKey("users.id"), nullable=False)
+    kind = Column(String(16), nullable=False)
+    fid = Column(Integer, nullable=False)
+    created_at = created()
+    sent_at = Column(DateTime(timezone=True))
+    received_at = Column(DateTime(timezone=True))
+    result = Column(JSON)

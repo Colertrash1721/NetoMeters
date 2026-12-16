@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { useApi, type Meter, type Reading } from '@/services/api'
+import GasPanel from './gasPanel'
 import { RequestStatus } from './session'
 
 import {
@@ -61,7 +62,8 @@ export default function MetersData({ meter }: MetersDataProps) {
         color: 'bg-gray-700 text-gray-300'
     }
 
-    const gas = entries?.find(row => row.metadata?.protocol === 'ZYMSG')?.metadata
+    const report = entries?.find(row => row.metadata?.protocol === 'ZYMSG')?.metadata
+    const gas = report ? {...report, status: meter.gas_status ?? report.status, alarm: meter.gas_alarm ?? report.alarm} : undefined
     const metrics = [
         { title: 'Consumo', value: metric('consumption'), description: 'Último consumo registrado', icon: 'bx-gauge' },
         ...(meter.service === 'gas' && gas && typeof gas.total_l === 'number' && typeof gas.status === 'number' ? [
@@ -127,11 +129,15 @@ export default function MetersData({ meter }: MetersDataProps) {
                     <div>
 
                         <p className="text-xs">
-                            Última comunicación
+                            Último reporte recibido
                         </p>
 
                         <p className="text-sm text-gray-200">
-                            {meter.lastLecture === '—' ? '—' : new Date(meter.lastLecture).toLocaleString('es-DO')}
+                            {meter.last_report_at ? new Date(meter.last_report_at).toLocaleString('es-DO') : '—'}
+                        </p>
+                        <p className="mt-2 text-xs">Última actividad</p>
+                        <p className="text-sm text-gray-200">
+                            {meter.last_seen ? new Date(meter.last_seen).toLocaleString('es-DO') : '—'}
                         </p>
 
                     </div>
@@ -141,6 +147,7 @@ export default function MetersData({ meter }: MetersDataProps) {
             </div>
 
 
+            {meter.service === 'gas' && <GasPanel meter={meter} data={gas} />}
             {/* MÉTRICAS */}
 
             <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">

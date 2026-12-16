@@ -13,7 +13,7 @@ from sqlalchemy import text
 
 from infra.db import Session, engine
 from infra.secret import jwt_secret
-from modules import alerts, analytics, auth, companies, live, meters
+from modules import alerts, analytics, auth, companies, gas_queries, live, meters
 from modules.catalog import UNITS, populate
 
 logger = logging.getLogger(__name__)
@@ -54,7 +54,7 @@ async def lifespan(app):
 
 
 app = FastAPI(title="NetoMeters API", version="1.0.0", lifespan=lifespan)
-for module in (auth, companies, live, meters, alerts, analytics):
+for module in (auth, companies, gas_queries, live, meters, alerts, analytics):
     app.include_router(module.router)
 
 

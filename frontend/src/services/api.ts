@@ -11,10 +11,10 @@ export type Meter = {
     id: string; name: string; code: string; service: Resource; location: string
     status: string; state: 'active' | 'inactive' | 'disconnected' | 'error'
     installed_on: string; latitude: number | null; longitude: number | null
-    lastLecture: string; consumeToday: string; unit: string
+    last_seen: string | null; last_report_at: string | null; gas_status: number | null; gas_alarm: number | null; lastLecture: string; consumeToday: string; unit: string
     source?: string | null; options?: Record<string, unknown>
 }
-export type Reading = { id: number; timestamp: string; value: number; unit: string; measurement_type: string; metadata?: { protocol?: string; total_l?: number; battery_v?: number; rssi?: number; status?: number; alarm?: number } }
+export type Reading = { id: number; timestamp: string; value: number; unit: string; measurement_type: string; metadata?: { protocol?: string; total_l?: number; purchase_l?: number; battery_v?: number; rssi?: number; status?: number; alarm?: number } }
 
 export class ApiError extends Error {
     constructor(public status: number, message: string) {

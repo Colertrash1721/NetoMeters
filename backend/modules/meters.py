@@ -61,7 +61,7 @@ def owned_meter(db, user, meter_id, lock=False):
 
 def meter_data(meter, latest=None):
     return {key: getattr(meter, key) for key in ("id", "name", "code", "location", "latitude", "longitude",
-                                                 "service", "installed_on", "last_seen")} | {
+                                                 "service", "installed_on", "last_seen", "last_report_at", "gas_status", "gas_alarm")} | {
         "state": meter.status, "status": STATUS[meter.status], "unit": UNITS[meter.service]["consumption"],
         "lastLecture": aware(meter.last_seen).isoformat() if meter.last_seen else "—",
         "consumeToday": f"{latest.value:g} {latest.unit}" if latest else "—",
@@ -198,6 +198,17 @@ def evaluate(db, meter, reading):
             meter.status = "error"
 
 
+def mark_contact(db, meter, report=True):
+    received = now()
+    meter.last_seen = received
+    if report:
+        meter.last_report_at = received
+    if meter.status == "disconnected":
+        meter.status = "active"
+    for alarm in db.scalars(select(Alert).where(Alert.meter_id == meter.id, Alert.kind == "offline", Alert.resolved_at.is_(None))):
+        alarm.resolved_at = received
+
+
 def ingest(db, meter, body):
     """Validate and persist an authenticated reading from any transport."""
     timestamp = body.timestamp.astimezone(timezone.utc)
@@ -219,16 +230,13 @@ def ingest(db, meter, body):
             audit(db, "telemetry.conflict", target=meter.id, company_id=meter.company_id)
             db.commit()
             raise HTTPException(409, "Ya existe una lectura distinta para esta fecha y medición")
+        mark_contact(db, meter)
+        db.commit()
         return {"id": previous.id, "duplicate": True}
     reading = Reading(meter_id=meter.id, timestamp=timestamp, measurement_type=body.measurement_type,
                       value=body.value, unit=body.unit, details=body.metadata)
     db.add(reading)
-    received = now()
-    meter.last_seen = received
-    if meter.status == "disconnected":
-        meter.status = "active"
-    for alarm in db.scalars(select(Alert).where(Alert.meter_id == meter.id, Alert.kind == "offline", Alert.resolved_at.is_(None))):
-        alarm.resolved_at = received
+    mark_contact(db, meter)
     evaluate(db, meter, reading)
     db.commit()
     return {"id": reading.id, "duplicate": False}

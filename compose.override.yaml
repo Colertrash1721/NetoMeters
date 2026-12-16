@@ -1,4 +1,7 @@
 services:
+  backend:
+    environment:
+      ZYMSG_ROUTES: ${ZYMSG_ROUTES:-}
   gas-udp:
     image: netometers-backend:local
     user: "10001:10001"

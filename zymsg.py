@@ -1,19 +1,20 @@
-"""ZYMSG V4.0.2 periodic gas reports. No downlink commands."""
+"""ZYMSG V4.0.2 periodic gas reports. Read-only queries on fresh reports."""
 import logging
 import os
 import socket
+from time import monotonic
 import struct
 from ipaddress import ip_address, ip_network
 from sqlalchemy import select
-from infra.db import Alert, Session, engine, now, Meter, Reading, Company, CompanyService, MeterConfiguration
-from modules.meters import Measurement, ingest
+from infra.db import Session, engine, now, Meter, Reading, Company, CompanyService, MeterConfiguration
+from modules.meters import Measurement, ingest, mark_contact
 
 log = logging.getLogger("zymsg")
 
 
 def decode(packet):
     # Observed transport header before the standard PAFDS frame.
-    if len(packet) in (38, 46) and packet.startswith(bytes.fromhex("88670402624060b0")):
+    if len(packet) in (38, 46) and packet.startswith(HEADER):
         packet = packet[8:]
     if len(packet) not in (30, 38) or packet[0] != 2 or packet[-1] != 0:
         raise ValueError("unsupported frame")
@@ -31,8 +32,24 @@ def decode(packet):
                       status=status, alarm=alarm, battery_v=battery/100, rssi=rssi, snr=snr)
 
 
-def process(packet, host, routes):
-    code, data = decode(packet)
+HEADER = bytes.fromhex("88670402624060b0")
+
+
+def process(packet, host, routes, *, peer=None, peers=None):
+    # Status/alarm frames have no meter code. Bind only to a recent full report
+    # from the same endpoint and transport header, never to an IP alone.
+    key = (peer, packet[:8])
+    short = len(packet) == 11 and packet.startswith(HEADER)
+    if short:
+        if packet[8] not in (9, 10) or packet[-1] != 0:
+            return "unsupported"
+        matches = [name for name, (endpoint, stamp) in (peers or {}).items()
+                   if endpoint == key and monotonic() - stamp <= 900]
+        if len(matches) != 1:
+            return "unidentified"
+        code = matches[0]
+    else:
+        code, data = decode(packet)
     if code not in routes:
         return "unregistered"
     with Session(engine) as db:
@@ -47,19 +64,26 @@ def process(packet, host, routes):
             return "denied"
         if source and ("://" in source or ip_address(host) not in ip_network(source, strict=False)):
             return "denied"
+        if short:
+            if packet[8] == 9:
+                m.gas_status = packet[9]
+            else:
+                m.gas_alarm = packet[9]
+            mark_contact(db, m, report=False)
+            db.commit()
+            return "status" if packet[8] == 9 else "alarm"
         prev = db.scalar(select(Reading).where(Reading.meter_id == m.id,
             Reading.measurement_type == "consumption",
             Reading.details["protocol"].as_string() == "ZYMSG").order_by(Reading.id.desc()).limit(1))
         delta = data["total_l"] - prev.details["total_l"] if prev else 0
         if delta < 0:
             return "counter decreased, check reset or late packet"
+        if peers is not None and peer and packet.startswith(HEADER):
+            peers[code] = (key, monotonic())
+        m.gas_status = data["status"]
+        m.gas_alarm = data["alarm"]
         if prev and data == prev.details:
-            m.last_seen = now()
-            if m.status == "disconnected":
-                m.status = "active"
-            for alert in db.scalars(select(Alert).where(Alert.meter_id == m.id,
-                    Alert.kind == "offline", Alert.resolved_at.is_(None))):
-                alert.resolved_at = m.last_seen
+            mark_contact(db, m)
             db.commit()
             return "unchanged"
         ingest(db, m, Measurement(meter_id=m.id, timestamp=now(), measurement_type="consumption",
@@ -70,13 +94,24 @@ def process(packet, host, routes):
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     routes = dict(item.split("=") for item in os.environ["ZYMSG_ROUTES"].split())
+    from modules.gas_queries import dispatch, receive_reply
+    pending = {}
+    peers = {}
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.bind(("0.0.0.0", 20131))
         log.info("UDP 20131 listening, routes=%s", len(routes))
         while True:
-            packet, (host, _) = sock.recvfrom(2048)
+            packet, (host, port) = sock.recvfrom(2048)
             try:
-                result = process(packet, host, routes)
+                peer = (host, port)
+                frame = packet[len(HEADER):] if packet.startswith(HEADER) else packet
+                if frame and frame[-1] != 0 and receive_reply(frame, peer, pending):
+                    result = "query answered"
+                else:
+                    result = process(packet, host, routes, peer=peer, peers=peers)
+                    if result in ("baseline", "recorded", "unchanged"):
+                        code, _ = decode(packet)
+                        dispatch(sock, peer, code, routes[code], pending)
             except ValueError:
                 result = "invalid"
             except Exception:

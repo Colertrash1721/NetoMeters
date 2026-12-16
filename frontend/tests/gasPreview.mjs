@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict'
+import {preview,previewClose} from '../src/services/gasPreview.ts'
+assert.deepEqual(preview('adjust','500',65,70),{command:'AT+PREPAID=2,500',frame:'0C F4 01 00 00 01',total:565,balance:495})
+assert.equal(preview('adjust','-500',565,70).balance,-5)
+assert.equal(preview('adjust','-500',565,70).frame,'0C 0C FE FF FF 01')
+for (const input of ['0','', '5.5','1e3','-66','2147483648']) assert.equal(preview('adjust',input,65,70),null)
+assert.equal(preview('warn','-1'),null)
+assert.equal(preview('overdraft','10').command,'AT+PREPAID=3,10')
+assert.equal(preview('warn','50').command,'AT+PREPAID=4,50')
+assert.equal(preview('prepaid','').command,'AT+PREPAID=0,1')
+assert.equal(preview('flag','').command,'AT+PREPAID=1,1')
+assert.equal(preview('close','').command,'AT+VCLOSE=2,1')
+assert.equal(previewClose(17,1),'08 11 05 01')
+assert.equal(previewClose(256,1),null)
+console.log('Simulation checks OK')
