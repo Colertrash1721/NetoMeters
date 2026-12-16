@@ -87,3 +87,41 @@ with tempfile.TemporaryDirectory() as tmp:
         assert log["history"][2]["result"]["firmware"] == "4.0.3"
         assert log["history"][3]["result"]["period_min"] == 1440
         print("8 UDP queries and history OK")
+
+        from modules.gas_credit import Credit, create_credit, cancel, credits, on_report
+        from uuid import uuid4
+        from unittest.mock import Mock
+        from fastapi import HTTPException
+        os.environ["GAS_BENCH_ORIGINS"]=code+"=127.0.0.1"
+        def request():
+            return Credit(request_id=uuid4(),code=code,amount=500,purchase=65,confirmed=True)
+        sock=Mock()
+        data={"purchase_l":65}
+        def apply(value):
+            return on_report(sock,peer,code,mid,{"purchase_l":value},pending)
+        req=request()
+        row=create_credit(mid,req,user,db)
+        cancel(mid,row["id"],user,db)
+        assert not apply(65)
+        create_credit(mid,request(),user,db)
+        assert not apply(67)
+        db.expire_all()
+        req=request()
+        first=create_credit(mid,req,user,db)
+        assert create_credit(mid,req,user,db)==first
+        try:
+            create_credit(mid,request(),user,db)
+            raise AssertionError("duplicate")
+        except HTTPException as exc:
+            assert exc.status_code==409
+        db.rollback()
+        assert not on_report(sock,("127.0.0.2",1),code,mid,data,pending)
+        assert apply(65)
+        assert not apply(65)
+        assert not apply(565)
+        db.expire_all()
+        assert credits(mid,user,db)["rows"][0]["state"]=="confirmed"
+        assert status(mid,user,db)["query"]["kind"]=="pulse"
+        sock.sendto.assert_called_once()
+        assert sock.sendto.call_args.args[0][:5]==bytes.fromhex("0c f4 01 00 00")
+        print("Credit checks OK")

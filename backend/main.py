@@ -14,6 +14,7 @@ from sqlalchemy import text
 from infra.db import Session, engine
 from infra.secret import jwt_secret
 from modules import alerts, analytics, auth, companies, gas_queries, live, meters
+from modules import gas_credit  # register credit endpoints on gas_queries.router
 from modules.catalog import UNITS, populate
 
 logger = logging.getLogger(__name__)

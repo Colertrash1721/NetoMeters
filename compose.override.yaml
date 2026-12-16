@@ -1,6 +1,7 @@
 services:
   backend:
     environment:
+      GAS_BENCH_ORIGINS: ${GAS_BENCH_ORIGINS:-}
       ZYMSG_ROUTES: ${ZYMSG_ROUTES:-}
   gas-udp:
     image: netometers-backend:local
@@ -9,6 +10,7 @@ services:
     environment:
       STATE_DIR: /state
       GAS_SOURCE_NETWORKS: ${GAS_SOURCE_NETWORKS:-}
+      GAS_BENCH_ORIGINS: ${GAS_BENCH_ORIGINS:-}
       ZYMSG_ROUTES: ${ZYMSG_ROUTES:-}
     depends_on:
       backend:

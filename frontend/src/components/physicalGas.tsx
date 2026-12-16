@@ -1,4 +1,5 @@
 'use client'
+import GasCredit from './gasCredit'
 import { useEffect, useRef, useState } from 'react'
 import { api, useApi, type Meter } from '@/services/api'
 import { labels, preview, type Operation } from '@/services/gasPreview'
@@ -52,6 +53,7 @@ export default function PhysicalGas({meter}:{meter:Meter}) {
     return <details className="mt-4 border-t border-slate-700 pt-3">
         <summary className="cursor-pointer font-semibold text-teal-300">Comunicación física · Gas</summary>
         <div className="mt-3 grid gap-3">
+            <GasCredit meter={meter}/>
             <h4 className="font-semibold">Consulta remota por UDP</h4>
             <p>Se envía una sola vez cuando llegue el próximo reporte, hasta 24 horas. Solo lectura.</p>
             <label>Consulta<select className={field} value={kind} onChange={e=>setKind(e.target.value as keyof typeof names)}>

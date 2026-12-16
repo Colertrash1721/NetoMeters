@@ -24,7 +24,7 @@ def state(q):
 
 
 def latest(db, mid):
-    return db.scalar(select(GasQuery).where(GasQuery.meter_id == mid)
+    return db.scalar(select(GasQuery).where(GasQuery.meter_id == mid, GasQuery.kind != 'credit')
                      .order_by(GasQuery.created_at.desc()).limit(1))
 
 
@@ -50,7 +50,7 @@ class Query(Input):
 @router.get("/{mid}/gas-query")
 def status(mid: str, user: Actor, db: DB):
     _, linked = allowed(db,user,mid)
-    rows = db.scalars(select(GasQuery).where(GasQuery.meter_id == mid)
+    rows = db.scalars(select(GasQuery).where(GasQuery.meter_id == mid, GasQuery.kind != 'credit')
                       .order_by(GasQuery.created_at.desc()).limit(10)).all()
     return {"linked": linked, "query": describe(rows[0]) if rows else None,
             "history": [describe(row) for row in rows[1:]]}

@@ -95,6 +95,7 @@ if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     routes = dict(item.split("=") for item in os.environ["ZYMSG_ROUTES"].split())
     from modules.gas_queries import dispatch, receive_reply
+    from modules.gas_credit import on_report
     pending = {}
     peers = {}
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
@@ -110,7 +111,11 @@ if __name__ == "__main__":
                 else:
                     result = process(packet, host, routes, peer=peer, peers=peers)
                     if result in ("baseline", "recorded", "unchanged"):
-                        code, _ = decode(packet)
+                        code, data = decode(packet)
+                        if (packet.startswith(HEADER + bytes([2]) + code.encode()) and
+                                on_report(sock,peer,code,routes[code],data,pending)):
+                            log.info("Credit attempted once for %s", code)
+                            continue
                         dispatch(sock, peer, code, routes[code], pending)
             except ValueError:
                 result = "invalid"
