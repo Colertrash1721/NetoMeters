@@ -2,6 +2,7 @@ services:
   backend:
     environment:
       FLEET_COMPANY_ID: ${FLEET_COMPANY_ID:-}
+      GAS_SERVICE_ORIGINS: ${GAS_SERVICE_ORIGINS:-}
       GAS_BENCH_ORIGINS: ${GAS_BENCH_ORIGINS:-}
       ZYMSG_ROUTES: ${ZYMSG_ROUTES:-}
   gas-udp:
@@ -11,6 +12,7 @@ services:
     environment:
       STATE_DIR: /state
       GAS_SOURCE_NETWORKS: ${GAS_SOURCE_NETWORKS:-}
+      GAS_SERVICE_ORIGINS: ${GAS_SERVICE_ORIGINS:-}
       GAS_BENCH_ORIGINS: ${GAS_BENCH_ORIGINS:-}
       ZYMSG_ROUTES: ${ZYMSG_ROUTES:-}
     depends_on:

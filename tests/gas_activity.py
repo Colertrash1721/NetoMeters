@@ -196,3 +196,58 @@ with tempfile.TemporaryDirectory() as tmp:
         assert z.process(captured,"127.0.0.2",{})=="denied"
         assert status(new["id"],user,db)["linked"]
         print("Discovery, registration and routing OK")
+
+        from modules.gas_credit import Valve, create_valve, Approval, approve
+        second = item["code"]
+        device = new["id"]
+        isolated = second+"=127.0.0.1"
+        os.environ["GAS_BENCH_ORIGINS"] = isolated
+        def valve_cmd(action):
+            return Valve(request_id=uuid4(),code=second,action=action,confirmed=True)
+        def check_report(purchase, sta, alarm=0):
+            frame=captured[:27]+struct.pack("<IBB",purchase,sta,alarm)+captured[33:]
+            assert z.process(frame,peer[0],{}) in ("recorded","unchanged")
+            db.expire_all()
+            return on_report(server,peer,second,device,z.decode(frame)[1],pending)
+        denied(lambda:create_valve(device,valve_cmd("open"),user,db),409)
+        order=Credit(request_id=uuid4(),code=second,amount=100,purchase=30,confirmed=True)
+        create_credit(device,order,user,db)
+        assert check_report(30,1,16)
+        assert client.recv(64)[:5]==bytes.fromhex("0c64000000")
+        assert not check_report(130,1)
+        assert credits(device,user,db)["rows"][0]["state"]=="confirmed"
+        cmd=valve_cmd("open")
+        first=create_valve(device,cmd,user,db)
+        assert create_valve(device,cmd,user,db)==first
+        assert not status(device,user,db)["query"]
+        denied(lambda:create_valve(device,valve_cmd("open"),user,db),409)
+        assert not check_report(130,1,4)
+        assert credits(device,user,db)["rows"][0]["state"]=="changed"
+        assert not check_report(130,1)
+        cmd=create_valve(device,valve_cmd("open"),user,db)
+        assert check_report(130,1)
+        assert client.recv(64)[:2]==bytes.fromhex("0455")
+        assert not check_report(130,1)
+        assert not check_report(130,0)
+        assert credits(device,user,db)["rows"][0]["state"]=="confirmed"
+        os.environ["GAS_BENCH_ORIGINS"]=""
+        os.environ["GAS_SERVICE_ORIGINS"]=isolated
+        cmd=create_valve(device,valve_cmd("close"),user,db)
+        proof=Approval(code=second,onsite=True)
+        denied(lambda:approve(device,cmd["id"],proof,user,db),403)
+        denied(lambda:approve(device,cmd["id"],proof,member,db),404)
+        assert not check_report(130,0)
+        supervisor=User(company_id=user.company_id,role="admin",email="supervisor@example.test",password="disabled",name="Supervisor")
+        db.add(supervisor)
+        db.commit()
+        approve(device,cmd["id"],proof,supervisor,db)
+        q=db.get(GasQuery,cmd["id"])
+        q.result=dict(q.result,until=1)
+        db.commit()
+        assert not check_report(130,0)
+        approve(device,cmd["id"],proof,supervisor,db)
+        assert check_report(130,0)
+        assert client.recv(64)[:2]==bytes.fromhex("0499")
+        assert not check_report(130,1)
+        assert credits(device,user,db)["rows"][0]["state"]=="confirmed"
+        print("Physical queue, valve interlocks, two admins and one-shot UDP OK")

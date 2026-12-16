@@ -55,7 +55,7 @@ export default function PhysicalGas({meter}:{meter:Meter}) {
         <div className="mt-3 grid gap-3">
             <GasCredit meter={meter}/>
             <h4 className="font-semibold">Consulta remota por UDP</h4>
-            <p>Las consultas esperan en cola sin caducar. Se envía una por reporte válido, normalmente cada 24 h. Las recargas tienen prioridad.</p>
+            <p>Las consultas esperan en cola sin caducar. Se envía una por reporte válido, normalmente cada 24 h. Las operaciones físicas autorizadas tienen prioridad.</p>
             {!!link.data?.pending.length && <ol>En cola
                 {link.data.pending.map((item,index)=><li key={item.id}>{index+1}. {names[item.kind]} <button className="text-teal-300" disabled={busy}
                     onClick={()=>run(async()=>{await api(path+'/'+item.id+'/cancel','POST'); link.reload()})}>Cancelar</button></li>)}

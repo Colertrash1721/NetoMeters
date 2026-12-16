@@ -119,3 +119,19 @@ Para ejecutar las pruebas de integración contra una instancia PostgreSQL de pru
 ## Créditos
 
 Steven Cruz · ESC-Group
+
+### Operaciones físicas de gas
+
+En la ficha de un medidor ZYMSG, un administrador de su empresa puede solicitar una compra en litros o un cambio de válvula en **Comunicación física · Gas**. El simulador no transmite. El registro de un equipo por sí solo no habilita órdenes físicas.
+
+- Configure por separado las listas de equipos aislados (`GAS_BENCH_ORIGINS`) y en servicio (`GAS_SERVICE_ORIGINS`). Cada entrada tiene el formato `numero=IP`, separada por espacios. La presencia en ambas listas bloquea las operaciones. Si se conecta al suministro un equipo de prueba, retire primero su autorización de banco y cancele las solicitudes pendientes. Recree backend y gas-udp tras cambios de configuración.
+- Para equipos en servicio, otro administrador de la empresa debe confirmar que un técnico autorizado está presente y aprueba la operación. La autorización dura cinco minutos. Si no llega un reporte durante ese plazo, la solicitud sigue en cola y requiere otra autorización. La declaración de presencia no comprueba la ubicación del técnico.
+- La IP y el número de equipo no autentican criptográficamente al emisor UDP. Para servicio real use una red privada autenticada, controles de acceso y el procedimiento de puesta en servicio del operador. No habilite en servicio equipos expuestos directamente a UDP público. La aplicación no valida la instalación ni sustituye los mecanismos de seguridad del equipo.
+- El receptor espera un reporte completo desde la IP autorizada. Despacha como máximo una operación física por reporte y persiste el intento antes de transmitir. Una recarga puede provocar la apertura automática. El siguiente reporte compara el volumen comprado o la posición de la válvula con el objetivo. La coincidencia acredita el estado observado, no la causa del cambio. Si el resultado es incierto no se repite la orden. Revise en sitio y espere un nuevo reporte.
+- El control diferido no sirve para emergencias. Una consulta de solo lectura puede permanecer en espera mientras haya una operación física lista para envío.
+
+Pruebas de integración sin dispositivos físicos desde la raíz del proyecto
+
+```sh
+PYTHONPATH=backend backend/.venv/bin/python tests/gas_activity.py
+```

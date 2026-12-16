@@ -128,9 +128,9 @@ if __name__ == "__main__":
                     result = process(packet, host, routes, peer=peer, peers=peers)
                     if result in ("baseline", "recorded", "unchanged"):
                         code, data = decode(packet)
-                        if (packet.startswith(HEADER + bytes([2]) + code.encode()) and
+                        if (has_header(packet) and packet[8:23] == bytes([2]) + code.encode() and
                                 on_report(sock,peer,code,routes[code],data,pending)):
-                            log.info("Credit attempted once for %s", code)
+                            log.info("Physical operation attempted once for %s", code)
                             continue
                         dispatch(sock, peer, code, routes[code], pending)
             except ValueError:

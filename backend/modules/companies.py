@@ -219,7 +219,7 @@ def assign(mid: str, body: Assignment, user: Actor, db: DB):
             raise HTTPException(422, "Selecciona un usuario activo de la empresa")
     if meter.company_id != company.id:
         for q in db.scalars(select(GasQuery).where(GasQuery.meter_id == mid)):
-            status = q.result["state"] if q.kind == "credit" else state(q)
+            status = q.result["state"] if q.kind in ("credit", "valve") else state(q)
             if status in ("waiting", "sent", "attempted", "review"):
                 raise HTTPException(409, "Hay comandos pendientes de envío o verificación")
         if db.scalar(select(AlertRule.id).where(AlertRule.meter_id == mid).limit(1)):

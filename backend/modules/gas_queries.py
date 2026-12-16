@@ -24,7 +24,7 @@ def state(q):
 
 
 def latest(db, mid):
-    return db.scalar(select(GasQuery).where(GasQuery.meter_id == mid, GasQuery.kind != 'credit')
+    return db.scalar(select(GasQuery).where(GasQuery.meter_id == mid, GasQuery.kind.in_(tuple(OP)))
                      .order_by(GasQuery.created_at.desc()).limit(1))
 
 
@@ -51,7 +51,7 @@ class Query(Input):
 @router.get("/{mid}/gas-query")
 def status(mid: str, user: Actor, db: DB):
     _, linked = allowed(db,user,mid)
-    rows = db.scalars(select(GasQuery).where(GasQuery.meter_id == mid, GasQuery.kind != 'credit')
+    rows = db.scalars(select(GasQuery).where(GasQuery.meter_id == mid, GasQuery.kind.in_(tuple(OP)))
                       .order_by(GasQuery.created_at.desc()).limit(10)).all()
     return {"pending": [describe(q) for q in queue(db, mid) if state(q) == "waiting"], "linked": linked, "query": describe(rows[0]) if rows else None,
             "history": [describe(row) for row in rows[1:]]}
@@ -75,7 +75,7 @@ def enqueue(mid: str, body: Query, user: Actor, db: DB):
 
 def queue(db, mid):
     return db.scalars(select(GasQuery).where(GasQuery.meter_id == mid,
-        GasQuery.kind != "credit", GasQuery.received_at.is_(None))
+        GasQuery.kind.in_(tuple(OP)), GasQuery.received_at.is_(None))
         .order_by(GasQuery.created_at, GasQuery.id)).all()
 
 
@@ -158,7 +158,7 @@ def receive_reply(frame, peer, pending):
 def cancel_query(mid: str, qid: str, user: Actor, db: DB):
     allowed(db, user, mid)
     q = db.get(GasQuery, qid)
-    if not q or q.meter_id != mid or q.kind == "credit" or state(q) != "waiting":
+    if not q or q.meter_id != mid or q.kind not in OP or state(q) != "waiting":
         raise HTTPException(409, "La consulta ya no está en cola")
     q.result = {"state": "cancelled"}
     audit(db, "gas.query.cancel", user, q.id)
