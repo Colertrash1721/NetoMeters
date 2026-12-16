@@ -2,7 +2,6 @@
 import os
 import secrets
 import struct
-from datetime import timedelta
 from uuid import UUID
 from fastapi import HTTPException
 from pydantic import Field, StrictBool
@@ -32,8 +31,6 @@ def history(db, mid, limit=1):
 
 def view(q):
     data = dict(q.result, id=q.id, created=q.created_at)
-    if data["state"]=="waiting" and now()-aware(q.created_at)>=timedelta(minutes=15):
-        data["state"]="expired"
     return data
 
 

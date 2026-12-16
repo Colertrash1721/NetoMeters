@@ -6,9 +6,9 @@ import { labels, preview, type Operation } from '@/services/gasPreview'
 import { exchange, selectPort, type Settings } from '@/services/gasSerial'
 
 const names = {report:'Estado y consumo', purchase:'Volumen comprado', policy:'Eventos de válvula',period:'Intervalo de reporte',window:'Horario de reporte',firmware:'Versión de firmware',clock:'Reloj del medidor',pulse:'Coeficiente de pulso'}
-const states = { waiting:'En espera del próximo reporte', sent:'Enviada · esperando respuesta', answered:'Respuesta recibida', timeout:'Sin respuesta en 20 s', expired:'Caducó sin envío' }
+const states = { cancelled:'Cancelada', waiting:'En espera del próximo reporte', sent:'Enviada · esperando respuesta', answered:'Respuesta recibida', timeout:'Sin respuesta en 20 s', expired:'Caducó sin envío' }
 type Query = {id:string; fid:number; kind:keyof typeof names; status:keyof typeof states; requested:string; sent:string|null; received:string|null; result:Record<string,number|string>|null}
-type Link = { linked:boolean; query:Query|null; history?:Query[] }
+type Link = { pending:Query[]; linked:boolean; query:Query|null; history?:Query[] }
 const units:Record<string,string> = {period_min:'Intervalo (min)',start_hour:'Hora inicial',end_hour:'Hora final',firmware:'Firmware',device_time:'Reloj del equipo',unit_volume:'Coeficiente de pulso',battery_v:'Batería (V)',rssi:'Señal (dBm)',snr:'SNR (dB)',purchase_l:'Compra (L)',total_l:'Acumulado (L)',status:'Estado',alarm:'Alarma',open_mask:'Máscara de apertura',close_mask:'Máscara de cierre'}
 const field='block mt-1 w-full rounded border border-slate-600 bg-[#0c213b] p-2'
 const button='rounded bg-teal-700 px-3 py-2 font-semibold text-white disabled:opacity-50'
@@ -55,11 +55,15 @@ export default function PhysicalGas({meter}:{meter:Meter}) {
         <div className="mt-3 grid gap-3">
             <GasCredit meter={meter}/>
             <h4 className="font-semibold">Consulta remota por UDP</h4>
-            <p>Se envía una sola vez cuando llegue el próximo reporte, hasta 24 horas. Solo lectura.</p>
+            <p>Las consultas esperan en cola sin caducar. Se envía una por reporte válido, normalmente cada 24 h. Las recargas tienen prioridad.</p>
+            {!!link.data?.pending.length && <ol>En cola
+                {link.data.pending.map((item,index)=><li key={item.id}>{index+1}. {names[item.kind]} <button className="text-teal-300" disabled={busy}
+                    onClick={()=>run(async()=>{await api(path+'/'+item.id+'/cancel','POST'); link.reload()})}>Cancelar</button></li>)}
+            </ol>}
             <label>Consulta<select className={field} value={kind} onChange={e=>setKind(e.target.value as keyof typeof names)}>
                 {Object.entries(names).map(([k,v])=><option key={k} value={k}>{v}</option>)}
             </select></label>
-            <button className={button} disabled={busy||!link.data?.linked||q?.status==='waiting'||q?.status==='sent'} onClick={()=>run(async()=>{
+            <button className={button} disabled={busy||!link.data?.linked||link.data?.pending.some(item=>item.kind===kind)} onClick={()=>run(async()=>{
                 await api(path,'POST',{kind}); link.reload(); setMsg('Consulta solicitada.')
             })}>Solicitar al medidor</button>
             {link.error && <p>{link.error.message}</p>}

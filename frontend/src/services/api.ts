@@ -5,7 +5,7 @@ import type { Resource } from './analysis'
 
 export type Role = 'admin' | 'operator' | 'viewer' | 'superadmin'
 export type User = { id: string; name: string; email: string; role: Role; active: boolean }
-export type Company = { id: string; name: string; tax_id: string | null; contact: string; active: boolean; services: Resource[]; settings: Record<string, unknown> }
+export type Company = { fleet_admin?: boolean; id: string; name: string; tax_id: string | null; contact: string; active: boolean; services: Resource[]; settings: Record<string, unknown> }
 export type Identity = { user: User; company: Pick<Company, 'id' | 'name' | 'services'> | null }
 export type Meter = {
     id: string; name: string; code: string; service: Resource; location: string

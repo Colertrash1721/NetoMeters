@@ -6,7 +6,7 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException
 from sqlalchemy import select
-from infra.db import GasQuery, Meter, Session, engine, now, aware, Company, CompanyService, User
+from infra.db import GasDiscovery, GasQuery, Meter, Session, engine, now, aware, Company, CompanyService, User
 from modules.auth import Actor, DB, Input, require
 from modules.catalog import audit
 from modules.meters import owned_meter, mark_contact
@@ -20,7 +20,7 @@ def state(q):
         return "answered"
     if q.sent_at:
         return "sent" if now() - aware(q.sent_at) < timedelta(seconds=20) else "timeout"
-    return "waiting" if now() - aware(q.created_at) < timedelta(hours=24) else "expired"
+    return (q.result or {}).get("state", "waiting")
 
 
 def latest(db, mid):
@@ -40,7 +40,8 @@ def allowed(db, user, mid):
     routes = dict(x.split("=") for x in os.getenv("ZYMSG_ROUTES", "").split())
     if m.service != "gas" or m.status == "inactive" or not db.get(CompanyService,(m.company_id,"gas")):
         raise HTTPException(409, "Gas o equipo inactivo")
-    return m, routes.get(m.code) == mid
+    item = db.get(GasDiscovery, m.code)
+    return m, routes.get(m.code, item.meter_id if item else None) == mid
 
 
 class Query(Input):
@@ -52,7 +53,7 @@ def status(mid: str, user: Actor, db: DB):
     _, linked = allowed(db,user,mid)
     rows = db.scalars(select(GasQuery).where(GasQuery.meter_id == mid, GasQuery.kind != 'credit')
                       .order_by(GasQuery.created_at.desc()).limit(10)).all()
-    return {"linked": linked, "query": describe(rows[0]) if rows else None,
+    return {"pending": [describe(q) for q in queue(db, mid) if state(q) == "waiting"], "linked": linked, "query": describe(rows[0]) if rows else None,
             "history": [describe(row) for row in rows[1:]]}
 
 
@@ -62,8 +63,8 @@ def enqueue(mid: str, body: Query, user: Actor, db: DB):
     if not linked:
         raise HTTPException(409, "Sin ruta ZYMSG")
     old = latest(db, mid)
-    if old and state(old) in ("waiting","sent"):
-        raise HTTPException(409, "Ya hay una consulta pendiente")
+    if any(q.kind == body.kind and state(q) in ("waiting","sent") for q in queue(db, mid)):
+        raise HTTPException(409, "Esta consulta ya está pendiente")
     fid = old.fid % 255 + 1 if old else secrets.randbelow(255)+1
     q = GasQuery(meter_id=mid, user_id=user.id, kind=body.kind, fid=fid)
     db.add(q)
@@ -72,16 +73,27 @@ def enqueue(mid: str, body: Query, user: Actor, db: DB):
     return describe(q)
 
 
+def queue(db, mid):
+    return db.scalars(select(GasQuery).where(GasQuery.meter_id == mid,
+        GasQuery.kind != "credit", GasQuery.received_at.is_(None))
+        .order_by(GasQuery.created_at, GasQuery.id)).all()
+
+
 def dispatch(sock, peer, code, mid, pending):
     with Session(engine) as db:
         meter = db.get(Meter,mid,with_for_update=True)
-        q = latest(db,mid)
-        if not q or state(q) != "waiting":
+        rows = queue(db, mid)
+        if not meter or any(state(row) == "sent" for row in rows):
+            return
+        q = next((row for row in rows if state(row) == "waiting"), None)
+        if not q:
             return
         actor = db.get(User,q.user_id)
         if (not actor or not actor.active or actor.role != "admin" or actor.company_id != meter.company_id
                 or meter.service != "gas" or meter.code != code or meter.deleted or meter.status == "inactive"
                 or not db.get(Company,meter.company_id).active or not db.get(CompanyService,(meter.company_id,"gas"))):
+            q.result = {"state": "cancelled"}
+            db.commit()
             return
         frame = bytes([OP[q.kind],q.fid])
         query_id = q.id
@@ -140,3 +152,15 @@ def receive_reply(frame, peer, pending):
         db.commit()
     del pending[mid]
     return True
+
+
+@router.post("/{mid}/gas-query/{qid}/cancel")
+def cancel_query(mid: str, qid: str, user: Actor, db: DB):
+    allowed(db, user, mid)
+    q = db.get(GasQuery, qid)
+    if not q or q.meter_id != mid or q.kind == "credit" or state(q) != "waiting":
+        raise HTTPException(409, "La consulta ya no está en cola")
+    q.result = {"state": "cancelled"}
+    audit(db, "gas.query.cancel", user, q.id)
+    db.commit()
+    return describe(q)

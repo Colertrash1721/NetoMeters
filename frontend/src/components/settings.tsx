@@ -9,6 +9,7 @@ import { resources, type Resource } from '@/services/analysis'
 const fieldClass = 'w-full rounded-lg border border-[#15365b] bg-[#0c213b] px-3 py-2 text-sm [color-scheme:dark]'
 const button = 'rounded-lg border border-[#15365b] bg-[#124b68] px-3 py-2 text-sm'
 const sections = [
+    ['fleet', 'Inventario global', 'bx-devices'],
     ['general', 'General', 'bx-cog'], ['meters', 'Medidores', 'bx-tachometer'],
     ['alarms', 'Alarmas', 'bx-bell'], ['users', 'Usuarios', 'bx-group'],
     ['integration', 'Integraciones', 'bx-extension'], ['security', 'Seguridad', 'bx-shield'],
@@ -260,6 +261,7 @@ function Rules() {
 export default function Settings() {
     const { user, refreshIdentity } = useIdentity()
     const company = useApi<Company>(user.role === 'admin' ? '/company' : null)
+    const pending = useApi<Discovery[]>(company.data?.fleet_admin ? '/discoveries' : null, 300000)
     const [section, setSection] = useState<typeof sections[number][0]>('general')
     if (user.role !== 'admin') return <RequestStatus error={new Error('Acceso reservado a administradores.')} />
     if (!company.data) return <RequestStatus {...company} />
@@ -267,10 +269,11 @@ export default function Settings() {
         <div className="mx-auto grid max-w-[1600px] gap-4">
             <header><h2 className="text-2xl font-semibold">Configuración</h2></header>
             <nav aria-label="Configuración" className="flex flex-wrap gap-2">
-                {sections.map(([id, label, icon]) => <button key={id} type="button" aria-pressed={section === id}
+                {sections.filter(([id]) => id !== 'fleet' || company.data?.fleet_admin).map(([id, label, icon]) => <button key={id} type="button" aria-pressed={section === id}
                     className={`${button} ${section === id ? 'text-[#00c9c1]' : ''}`} onClick={() => setSection(id)}>
-                    <i aria-hidden="true" className={`bx ${icon} mr-1`} />{label}</button>)}
+                    <i aria-hidden="true" className={`bx ${icon} mr-1`} />{label}{id === "fleet" && !!pending.data?.length && <span className="ml-2 text-amber-200">Pendientes · {pending.data.length}</span>}</button>)}
             </nav>
+            {section === 'fleet' && company.data.fleet_admin && <Fleet pending={pending} />}
             {section === 'general' && <General company={company.data} reload={() => { company.reload(); refreshIdentity() }} />}
             {section === 'users' && <Users />}
             {section === 'meters' && <Meters company={company.data} />}
@@ -283,4 +286,100 @@ export default function Settings() {
             </DashboardPanel>}
         </div>
     </div>
+}
+
+type Inventory = {
+    meters: (Meter & { company_id: string; assignee_id: string | null })[]
+    companies: Company[]
+    users: (User & { company_id: string })[]
+}
+
+type Discovery = {code:string; source:string; last_seen:string; total:number}
+
+function Fleet({pending}:{pending:ReturnType<typeof useApi<Discovery[]>>}) {
+    const inventory = useApi<Inventory>('/fleet', 300000)
+    const [search, setSearch] = useState('')
+    const data = inventory.data
+    if (!data) return <RequestStatus {...inventory} />
+    const rows = data.meters.filter(m => [m.name, m.code, m.location,
+        data.companies.find(c => c.id === m.company_id)?.name,
+        data.users.find(u => u.id === m.assignee_id)?.email
+    ].join(' ').toLowerCase().includes(search.trim().toLowerCase()))
+    return <DashboardPanel title="Inventario global" icon="bx-devices">
+        <section className="mb-4 rounded-lg border border-teal-800 p-4">
+            <h3 className="font-semibold text-teal-300">Detectados sin registrar · Gas UDP</h3>
+            <p className="text-sm text-slate-300">Se actualiza cada 5 minutos. Comprueba el número y el origen antes de registrar.</p>
+            {pending.error && <RequestStatus error={pending.error} />}
+            {pending.data?.length===0 && <p>No hay medidores pendientes.</p>}
+            {pending.data?.map(item=><DiscoveryForm key={item.code} item={item} companies={data.companies}
+                reload={()=>{pending.reload();inventory.reload()}} />)}
+        </section>
+        <p>La empresa controla el acceso. El responsable es un usuario de esa empresa y conserva los permisos de su rol.</p>
+        <div className="my-3 flex gap-3">
+            <input aria-label="Buscar dispositivo" placeholder="Código, nombre, ubicación, empresa o correo" className={fieldClass+' flex-1 min-w-0'}
+                value={search} onChange={e=>setSearch(e.target.value)} />
+            <button className={button} onClick={()=>{inventory.reload();pending.reload()}}>Actualizar</button>
+        </div>
+        <p>{rows.length} de {data.meters.length} dispositivos</p>
+        {rows.map(m=><AssignmentRow key={[m.id,m.company_id,m.assignee_id].join(':')} m={m} data={data} reload={inventory.reload}/>)}
+    </DashboardPanel>
+}
+
+function AssignmentRow({m,data,reload}:{m:Inventory['meters'][number];data:Inventory;reload:()=>void}) {
+    const [company,setCompany]=useState(m.company_id)
+    const [owner,setOwner]=useState(m.assignee_id || '')
+    const action=useAction()
+    const target=data.companies.find(c=>c.id===company)
+    const current=data.companies.find(c=>c.id===m.company_id)
+    const responsible=data.users.find(u=>u.id===m.assignee_id)
+    function save() {
+        if (company!==m.company_id && !window.confirm('¿Transferir '+m.code+' a '+target?.name+' con todo su historial de lecturas, alarmas y comandos? La empresa anterior perderá acceso. Se revocará la credencial HTTP y se borrarán las opciones personalizadas.')) return
+        void action.run(async()=>{
+            await api('/fleet/'+m.id,'PUT',{previous_company:m.company_id,previous_user:m.assignee_id,company_id:company,assignee_id:owner||null})
+            reload()
+        })
+    }
+    return <article className="my-3 grid gap-2 rounded-lg border border-slate-700 p-4">
+        <h3 className="font-semibold text-teal-300">{m.code} · {m.name} · {m.status}</h3>
+        <p>{current?.name} · {responsible?.email || (m.assignee_id?'Usuario inactivo':'Sin responsable')}</p>
+        <p className="text-sm text-slate-300">{m.location} · Última actividad {m.last_seen?new Date(m.last_seen).toLocaleString('es-DO'):'sin datos'}</p>
+        <div className="grid items-end gap-2 md:grid-cols-[1fr_1fr_auto]">
+            <Field label="Empresa"><select className={fieldClass} value={company} onChange={e=>{setCompany(e.target.value);setOwner('')}}>
+                {data.companies.map(c=><option key={c.id} value={c.id} disabled={!c.active||!c.services.includes(m.service)}>{c.name} · {c.id.slice(0,8)}</option>)}
+            </select></Field>
+            <Field label="Responsable"><select className={fieldClass} value={owner} onChange={e=>setOwner(e.target.value)}>
+                <option value="">Sin responsable</option>
+                {data.users.filter(u=>u.company_id===company).map(u=><option key={u.id} value={u.id}>{u.name} · {u.email}</option>)}
+            </select></Field>
+            <button className={button+' disabled:opacity-50'} disabled={action.busy||(company===m.company_id && owner===(m.assignee_id||''))} onClick={save}>Guardar asignación</button>
+        </div>
+        {action.status}
+    </article>
+}
+
+function DiscoveryForm({item,companies,reload}:{item:Discovery;companies:Company[];reload:()=>void}) {
+    const action=useAction()
+    function register(event:FormEvent<HTMLFormElement>) {
+        event.preventDefault()
+        const body=Object.fromEntries(new FormData(event.currentTarget))
+        void action.run(async()=>{
+            await api('/discoveries/'+item.code,'POST',{...body,source:item.source})
+            reload()
+        })
+    }
+    return <details className="mt-3 rounded-lg bg-[#0c213b] p-3">
+        <summary className="cursor-pointer font-semibold">{item.code} · Registrar medidor</summary>
+        <p className="my-2 text-sm">Último reporte {new Date(item.last_seen).toLocaleString('es-DO')} · Acumulado {item.total} L · IP de origen {item.source}</p>
+        <form onSubmit={register} className="grid gap-3 md:grid-cols-2">
+            <Text name="name" label="Nombre" value={'Gas '+item.code}/>
+            <Text name="location" label="Ubicación"/>
+            <Field label="Empresa"><select required className={fieldClass} defaultValue="" name="company_id">
+                <option value="" disabled>Selecciona una empresa con gas</option>
+                {companies.filter(c=>c.active&&c.services.includes('gas')).map(c=><option key={c.id} value={c.id}>{c.name} · {c.id.slice(0,8)}</option>)}
+            </select></Field>
+            <button className={button+' self-end'} disabled={action.busy}>Registrar medidor</button>
+            <p className="text-sm md:col-span-2">Se usará la IP indicada para validar los reportes y el acumulado como lectura inicial. Después podrás asignar un responsable.</p>
+            {action.status}
+        </form>
+    </details>
 }

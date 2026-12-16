@@ -6,7 +6,7 @@ from time import monotonic
 import struct
 from ipaddress import ip_address, ip_network
 from sqlalchemy import select
-from infra.db import Session, engine, now, Meter, Reading, Company, CompanyService, MeterConfiguration
+from infra.db import GasDiscovery, Session, engine, now, Meter, Reading, Company, CompanyService, MeterConfiguration
 from modules.meters import Measurement, ingest, mark_contact
 
 log = logging.getLogger("zymsg")
@@ -14,7 +14,7 @@ log = logging.getLogger("zymsg")
 
 def decode(packet):
     # Observed transport header before the standard PAFDS frame.
-    if len(packet) in (38, 46) and packet.startswith(HEADER):
+    if len(packet) in (38, 46) and has_header(packet):
         packet = packet[8:]
     if len(packet) not in (30, 38) or packet[0] != 2 or packet[-1] != 0:
         raise ValueError("unsupported frame")
@@ -35,11 +35,16 @@ def decode(packet):
 HEADER = bytes.fromhex("88670402624060b0")
 
 
+def has_header(packet):
+    # Bytes 4 and 5 differ between Wi-Fi modules.
+    return packet.startswith(HEADER[:4]) and packet[6:8] == HEADER[6:8]
+
+
 def process(packet, host, routes, *, peer=None, peers=None):
     # Status/alarm frames have no meter code. Bind only to a recent full report
     # from the same endpoint and transport header, never to an IP alone.
     key = (peer, packet[:8])
-    short = len(packet) == 11 and packet.startswith(HEADER)
+    short = len(packet) == 11 and has_header(packet)
     if short:
         if packet[8] not in (9, 10) or packet[-1] != 0:
             return "unsupported"
@@ -50,18 +55,29 @@ def process(packet, host, routes, *, peer=None, peers=None):
         code = matches[0]
     else:
         code, data = decode(packet)
-    if code not in routes:
-        return "unregistered"
+    networks = os.getenv("GAS_SOURCE_NETWORKS", "").split()
+    if networks and not any(ip_address(host) in ip_network(n, strict=False) for n in networks):
+        return "denied"
     with Session(engine) as db:
+        if code not in routes:
+            item = db.get(GasDiscovery, code, with_for_update=True)
+            if item and item.meter_id:
+                routes[code] = item.meter_id
+            elif short or not has_header(packet) or not packet[9:23].isdigit():
+                return "unregistered"
+            else:
+                if not item:
+                    item = GasDiscovery(code=code)
+                    db.add(item)
+                item.source, item.details, item.last_seen = host, data, now()
+                db.commit()
+                return "discovered"
         m = db.get(Meter, routes[code], with_for_update=True)
         if not m or m.deleted or m.code != code or m.service != "gas" or m.status == "inactive":
             return "disabled"
         if not db.get(Company, m.company_id).active or not db.get(CompanyService, (m.company_id, "gas")):
             return "disabled"
         source = db.get(MeterConfiguration, m.id).source
-        networks = os.getenv("GAS_SOURCE_NETWORKS", "").split()
-        if networks and not any(ip_address(host) in ip_network(n, strict=False) for n in networks):
-            return "denied"
         if source and ("://" in source or ip_address(host) not in ip_network(source, strict=False)):
             return "denied"
         if short:
@@ -78,7 +94,7 @@ def process(packet, host, routes, *, peer=None, peers=None):
         delta = data["total_l"] - prev.details["total_l"] if prev else 0
         if delta < 0:
             return "counter decreased, check reset or late packet"
-        if peers is not None and peer and packet.startswith(HEADER):
+        if peers is not None and peer and has_header(packet):
             peers[code] = (key, monotonic())
         m.gas_status = data["status"]
         m.gas_alarm = data["alarm"]
@@ -105,7 +121,7 @@ if __name__ == "__main__":
             packet, (host, port) = sock.recvfrom(2048)
             try:
                 peer = (host, port)
-                frame = packet[len(HEADER):] if packet.startswith(HEADER) else packet
+                frame = packet[len(HEADER):] if has_header(packet) else packet
                 if frame and frame[-1] != 0 and receive_reply(frame, peer, pending):
                     result = "query answered"
                 else:

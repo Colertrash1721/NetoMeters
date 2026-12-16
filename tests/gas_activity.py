@@ -108,6 +108,13 @@ with tempfile.TemporaryDirectory() as tmp:
         db.expire_all()
         req=request()
         first=create_credit(mid,req,user,db)
+        from datetime import timedelta
+        from infra.db import GasQuery, now
+        # Age all requests equally so the latest credit stays last.
+        for item in db.query(GasQuery).filter_by(kind="credit"):
+            item.created_at -= timedelta(days=2)
+        db.commit()
+        first=credits(mid,user,db)["rows"][0]
         assert create_credit(mid,req,user,db)==first
         try:
             create_credit(mid,request(),user,db)
@@ -125,3 +132,67 @@ with tempfile.TemporaryDirectory() as tmp:
         sock.sendto.assert_called_once()
         assert sock.sendto.call_args.args[0][:5]==bytes.fromhex("0c f4 01 00 00")
         print("Credit checks OK")
+
+        from datetime import timedelta
+        from infra.db import GasQuery, now
+        from modules.alerts import monitor
+        from modules.companies import fleet, assign, Assignment
+        from modules.gas_queries import cancel_query
+        os.environ["FLEET_COMPANY_ID"] = user.company_id
+        other = Company(name="Test", contact="test")
+        db.add(other)
+        db.flush()
+        member = User(company_id=other.id, role="admin", email="other@example.test", name="Other", password="disabled")
+        db.add_all([member, CompanyService(company_id=other.id, service="gas")])
+        db.commit()
+        assert len(fleet(user,db)["meters"]) == 1
+        def denied(fn, status_code):
+            try:
+                fn()
+            except HTTPException as exc:
+                assert exc.status_code == status_code
+                db.rollback()
+            else:
+                raise AssertionError("expected rejection")
+        denied(lambda: fleet(member,db),403)
+        m = db.get(Meter,mid)
+        for hours,expected in [(27,"disconnected"),(25,"active")]:
+            stamp = now()-timedelta(hours=hours)
+            m.last_seen = stamp
+            db.commit()
+            monitor()
+            db.expire_all()
+            assert m.status == expected and m.last_seen.replace(tzinfo=stamp.tzinfo)==stamp
+        body = Assignment(previous_company=user.company_id,previous_user=None,company_id=other.id,assignee_id=member.id)
+        denied(lambda: assign(mid,body.model_copy(update={"assignee_id":user.id}),user,db),422)
+        a=enqueue(mid,Query(kind="period"),user,db)
+        db.get(GasQuery,a["id"]).created_at=now()-timedelta(days=3)
+        db.commit()
+        b=enqueue(mid,Query(kind="clock"),user,db)
+        assert [v["kind"] for v in status(mid,user,db)["pending"]]==["period","clock"]
+        denied(lambda:assign(mid,body,user,db),409)
+        dispatch(server,peer,code,mid,pending)
+        assert client.recv(64)==bytes([6,a["fid"]])
+        assert receive_reply(bytes([6,160,5,a["fid"]]),peer,pending)
+        db.expire_all()
+        cancel_query(mid,b["id"],user,db)
+        assign(mid,body,user,db)
+        assert m.company_id==other.id and m.assignee_id==member.id
+        assert len(fleet(user,db)["meters"])==1
+        print("Fleet, daily contact and durable queue OK")
+
+        from modules.companies import discoveries, register_discovery, Registration
+        captured=bytes.fromhex("88670402752060b00232303236303631383030303030315a0000001e00000001106c01c20000")
+        for _ in range(2):
+            assert z.process(captured,"127.0.0.1",routes)=="discovered"
+        denied(lambda:discoveries(member,db),403)
+        item,=discoveries(user,db)
+        assert item["code"]=="20260618000001" and item["total"]==90
+        registration=Registration(name="Test", location="Lab",company_id=user.company_id,source=item["source"])
+        new=register_discovery(item["code"],registration,user,db)
+        assert discoveries(user,db)==[]
+        denied(lambda:register_discovery(item["code"],registration,user,db),409)
+        assert z.process(captured,"127.0.0.1",{})=="unchanged"
+        assert z.process(captured,"127.0.0.2",{})=="denied"
+        assert status(new["id"],user,db)["linked"]
+        print("Discovery, registration and routing OK")

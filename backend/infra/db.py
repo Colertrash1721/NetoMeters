@@ -102,6 +102,7 @@ class CompanyService(Base):
 
 
 class Meter(Base):
+    assignee_id = Column(String(36), ForeignKey("users.id", ondelete="SET NULL"))
     __tablename__ = "meters"
     __table_args__ = (UniqueConstraint("company_id", "code"),)
     id = identifier()
@@ -203,3 +204,12 @@ class GasQuery(Base):
     sent_at = Column(DateTime(timezone=True))
     received_at = Column(DateTime(timezone=True))
     result = Column(JSON)
+
+
+class GasDiscovery(Base):
+    __tablename__ = "gas_discoveries"
+    code = Column(String(14), primary_key=True)
+    source = Column(String(45), nullable=False)
+    last_seen = Column(DateTime(timezone=True), nullable=False)
+    details = Column(JSON, nullable=False)
+    meter_id = Column(ForeignKey("meters.id"), unique=True)

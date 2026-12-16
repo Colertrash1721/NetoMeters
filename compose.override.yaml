@@ -1,6 +1,7 @@
 services:
   backend:
     environment:
+      FLEET_COMPANY_ID: ${FLEET_COMPANY_ID:-}
       GAS_BENCH_ORIGINS: ${GAS_BENCH_ORIGINS:-}
       ZYMSG_ROUTES: ${ZYMSG_ROUTES:-}
   gas-udp:

@@ -24,7 +24,17 @@ def monitor():
         for meter in db.scalars(query.with_for_update(of=Meter, skip_locked=True)):
             thresholds = [rule.limit for rule in rules_for(db, meter) if rule.kind == "offline"]
             last_seen = aware(meter.last_seen or meter.created_at)
-            if meter.status == "disconnected" or instant - last_seen > timedelta(seconds=min(thresholds, default=3600)):
+            seconds = min(thresholds, default=3600)
+            if meter.service == "gas":
+                seconds = max(seconds, 26 * 3600)
+                if instant - last_seen <= timedelta(seconds=seconds):
+                    if meter.status == "disconnected" and meter.last_seen:
+                        meter.status = "active"
+                        for alert in db.scalars(select(Alert).where(Alert.meter_id == meter.id,
+                                Alert.kind == "offline", Alert.resolved_at.is_(None))):
+                            alert.resolved_at = instant
+                    continue
+            if meter.status == "disconnected" or instant - last_seen > timedelta(seconds=seconds):
                 meter.status = "disconnected"
                 raise_alert(db, meter, "offline", "El medidor dejó de enviar lecturas", "critical")
         db.commit()

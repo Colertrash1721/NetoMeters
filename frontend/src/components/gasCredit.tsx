@@ -31,7 +31,7 @@ export default function GasCredit({meter}:{meter:Meter}){
     return <details className="rounded-lg border border-teal-800 p-3">
         <summary className="cursor-pointer text-teal-300 font-semibold">Recarga física por UDP</summary>
         <div className="mt-3 grid gap-3">
-            <p className="text-amber-200">La recarga puede abrir automáticamente la válvula. Solo para el banco de pruebas aislado. Caduca en 15 minutos sin reporte. Nunca se reenvía automáticamente.</p>
+            <p className="text-amber-200">La recarga puede abrir automáticamente la válvula. Solo para el banco de pruebas aislado. Queda en cola hasta el próximo reporte válido o hasta que la canceles. Nunca se reenvía automáticamente.</p>
             {error && <p>{error.message}</p>}
             {data && !data.enabled && <p>Equipo sin origen autorizado para recargas.</p>}
             {data?.enabled && !blocked && <>
