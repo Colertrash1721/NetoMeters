@@ -260,6 +260,7 @@ class Registration(Input):
 @router.post("/discoveries/{code}", status_code=201)
 def register_discovery(code: str, body: Registration, user: Actor, db: DB):
     from infra.db import GasDiscovery, MeterConfiguration, Reading, aware, now
+    from zoneinfo import ZoneInfo
     require_fleet(db, user)
     item = db.get(GasDiscovery, code, with_for_update=True)
     if not item or item.meter_id or item.source != body.source:
@@ -270,7 +271,7 @@ def register_discovery(code: str, body: Registration, user: Actor, db: DB):
     if db.scalar(select(Meter.id).where(Meter.service=="gas", Meter.code==code).limit(1)):
         raise HTTPException(409, "Este código ya existe. Revisa el inventario antes de vincularlo.")
     meter = Meter(company_id=company.id, service="gas", code=code, name=body.name,
-                  location=body.location, installed_on=now().date().isoformat(),
+                  location=body.location, installed_on=now().astimezone(ZoneInfo("America/Santo_Domingo")).date().isoformat(),
                   last_seen=item.last_seen, last_report_at=item.last_seen,
                   status="active" if (now()-aware(item.last_seen)).total_seconds() <= 93600 else "disconnected",
                   gas_status=item.details["status"], gas_alarm=item.details["alarm"])

@@ -144,6 +144,8 @@ def receive_reply(frame, peer, pending):
                     "rssi":int.from_bytes(frame[27:28],"little",signed=True),
                     "snr":int.from_bytes(frame[28:29],"little",signed=True)}
             m.gas_status, m.gas_alarm = frame[23], frame[24]
+            from modules.gas_credit import observe_valve
+            observe_valve(db, m, peer[0], now())
         else:
             return False
         q.received_at=now()

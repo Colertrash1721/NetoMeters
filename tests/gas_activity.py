@@ -247,7 +247,21 @@ with tempfile.TemporaryDirectory() as tmp:
         assert not check_report(130,0)
         approve(device,cmd["id"],proof,supervisor,db)
         assert check_report(130,0)
-        assert client.recv(64)[:2]==bytes.fromhex("0499")
+        close_packet=client.recv(64)
+        assert close_packet[:2]==bytes.fromhex("0499")
+        short_peers={second:((peer,captured[:8]),z.monotonic())}
+        def short_status(fid, status=1):
+            return z.process(captured[:8]+bytes([9,status,fid]),peer[0],{},peer=peer,peers=short_peers)
+        assert short_status(close_packet[-1]%255+1)=="unmatched status"
+        db.expire_all()
+        assert credits(device,user,db)["rows"][0]["state"]=="attempted"
+        assert short_status(0)=="status"
+        db.expire_all()
+        closed=credits(device,user,db)["rows"][0]
+        assert closed["state"]=="confirmed" and closed["observed"]==1 and closed["received"]
+        assert short_status(close_packet[-1],0)=="unmatched status"
+        db.expire_all()
+        assert credits(device,user,db)["valve"]==1
         assert not check_report(130,1)
         assert credits(device,user,db)["rows"][0]["state"]=="confirmed"
         print("Physical queue, valve interlocks, two admins and one-shot UDP OK")

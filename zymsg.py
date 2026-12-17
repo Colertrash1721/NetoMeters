@@ -46,7 +46,7 @@ def process(packet, host, routes, *, peer=None, peers=None):
     key = (peer, packet[:8])
     short = len(packet) == 11 and has_header(packet)
     if short:
-        if packet[8] not in (9, 10) or packet[-1] != 0:
+        if packet[8] not in (9, 10) or (packet[8] == 10 and packet[-1] != 0):
             return "unsupported"
         matches = [name for name, (endpoint, stamp) in (peers or {}).items()
                    if endpoint == key and monotonic() - stamp <= 900]
@@ -85,6 +85,11 @@ def process(packet, host, routes, *, peer=None, peers=None):
                 m.gas_status = packet[9]
             else:
                 m.gas_alarm = packet[9]
+            if packet[8] == 9:
+                from modules.gas_credit import observe_valve
+                matched = observe_valve(db, m, host, now(), packet[-1])
+                if packet[-1] and not matched:
+                    return "unmatched status"
             mark_contact(db, m, report=False)
             db.commit()
             return "status" if packet[8] == 9 else "alarm"

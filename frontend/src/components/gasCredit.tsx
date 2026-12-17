@@ -1,4 +1,5 @@
 'use client'
+import { dominicanTime } from '@/services/dominicanTime'
 import { useState } from 'react'
 import { api, useApi, type Meter } from '@/services/api'
 
@@ -8,7 +9,7 @@ const states = {
     review:'El resultado no coincide · revisar sin repetir'
 }
 type Item = {
-    id:string; created:string; sent?:string; kind:'credit'|'valve'; amount?:number; target:number
+    id:string; created:string; sent?:string; received?:string; kind:'credit'|'valve'; amount?:number; target:number
     state:keyof typeof states; observed?:number; until?:number; mode?:string
 }
 type Data = {
@@ -76,11 +77,12 @@ export default function GasCredit({meter}:{meter:Meter}){
             <b>{label(row)} · {states[row.state]}</b>
             {row.kind==='credit' && <p>Compra prevista {row.target} L {row.observed!=null && '· Reportada '+row.observed+' L'}</p>}
             {row.kind==='valve' && row.observed!=null && <p>Reportada · {valve(row.observed)}</p>}
-            <small>Solicitud · {new Date(row.created).toLocaleString('es-DO')}</small>
-            {row.sent && <small>Intento · {new Date(row.sent).toLocaleString('es-DO')}</small>}
+            <small>Solicitud · {dominicanTime(row.created)}</small>
+            {row.sent && <small>Intento · {dominicanTime(row.sent)}</small>}
+            {row.received && <small>Estado recibido · {dominicanTime(row.received)}</small>}
             {row.state==='waiting' && <>
                 {row.mode==='SERVICE' && <>
-                    <p>{row.until && row.until*1000>Date.now()?'Autorizada hasta '+new Date(row.until*1000).toLocaleString('es-DO'):'Falta autorización presencial de otro administrador.'}</p>
+                    <p>{row.until && row.until*1000>Date.now()?'Autorizada hasta '+dominicanTime(row.until*1000):'Falta autorización presencial de otro administrador.'}</p>
                     {data.can_approve && <button className={button} disabled={busy} onClick={()=>submit('approve')}>Autorizar con técnico presente</button>}
                 </>}
                 <button className={button} disabled={busy} onClick={()=>submit('cancel')}>Cancelar antes del envío</button>

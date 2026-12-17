@@ -1,4 +1,5 @@
 'use client'
+import { dominicanTime } from '@/services/dominicanTime'
 
 import { useState, type FormEvent, type ReactNode } from 'react'
 import DashboardPanel from './dashboardPanel'
@@ -342,7 +343,7 @@ function AssignmentRow({m,data,reload}:{m:Inventory['meters'][number];data:Inven
     return <article className="my-3 grid gap-2 rounded-lg border border-slate-700 p-4">
         <h3 className="font-semibold text-teal-300">{m.code} · {m.name} · {m.status}</h3>
         <p>{current?.name} · {responsible?.email || (m.assignee_id?'Usuario inactivo':'Sin responsable')}</p>
-        <p className="text-sm text-slate-300">{m.location} · Última actividad {m.last_seen?new Date(m.last_seen).toLocaleString('es-DO'):'sin datos'}</p>
+        <p className="text-sm text-slate-300">{m.location} · Última actividad {m.last_seen?dominicanTime(m.last_seen):'sin datos'}</p>
         <div className="grid items-end gap-2 md:grid-cols-[1fr_1fr_auto]">
             <Field label="Empresa"><select className={fieldClass} value={company} onChange={e=>{setCompany(e.target.value);setOwner('')}}>
                 {data.companies.map(c=><option key={c.id} value={c.id} disabled={!c.active||!c.services.includes(m.service)}>{c.name} · {c.id.slice(0,8)}</option>)}
@@ -369,7 +370,7 @@ function DiscoveryForm({item,companies,reload}:{item:Discovery;companies:Company
     }
     return <details className="mt-3 rounded-lg bg-[#0c213b] p-3">
         <summary className="cursor-pointer font-semibold">{item.code} · Registrar medidor</summary>
-        <p className="my-2 text-sm">Último reporte {new Date(item.last_seen).toLocaleString('es-DO')} · Acumulado {item.total} L · IP de origen {item.source}</p>
+        <p className="my-2 text-sm">Último reporte {dominicanTime(item.last_seen)} · Acumulado {item.total} L · IP de origen {item.source}</p>
         <form onSubmit={register} className="grid gap-3 md:grid-cols-2">
             <Text name="name" label="Nombre" value={'Gas '+item.code}/>
             <Text name="location" label="Ubicación"/>

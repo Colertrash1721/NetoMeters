@@ -1,4 +1,5 @@
 'use client'
+import { dominicanTime } from '@/services/dominicanTime'
 import GasCredit from './gasCredit'
 import { useEffect, useRef, useState } from 'react'
 import { api, useApi, type Meter } from '@/services/api'
@@ -104,7 +105,7 @@ function Result({item}: {item:Query}) {
     return <div className="mt-2 rounded-lg border border-slate-700 bg-[#102940] p-3">
         <div className="flex flex-wrap justify-between gap-1"><b>{names[item.kind]}</b><span className="text-xs text-slate-300">FID {item.fid}</span></div>
         <p className={item.received ? 'text-teal-300' : 'text-amber-200'}>{states[item.status]}{duration!=null && ' · '+duration.toFixed(2)+' s'}</p>
-        <div className="mb-2 text-xs text-slate-300">{item.received?'Recibida':item.sent?'Enviada':'Solicitada'} · {new Date(item.received||item.sent||item.requested).toLocaleString('es-DO')}</div>
+        <div className="mb-2 text-xs text-slate-300">{item.received?'Recibida':item.sent?'Enviada':'Solicitada'} · {dominicanTime(item.received||item.sent||item.requested)}</div>
         {r && <dl className="grid grid-cols-2 gap-2">
             {Object.entries(r).map(([k,v])=>{
                 let label=units[k]||k, value=String(v)

@@ -1,4 +1,5 @@
 'use client'
+import { dominicanTime, dominicanClock } from '@/services/dominicanTime'
 
 import { useMemo, useState } from 'react'
 import { useApi, type Meter, type Reading } from '@/services/api'
@@ -133,11 +134,11 @@ export default function MetersData({ meter }: MetersDataProps) {
                         </p>
 
                         <p className="text-sm text-gray-200">
-                            {meter.last_report_at ? new Date(meter.last_report_at).toLocaleString('es-DO') : '—'}
+                            {meter.last_report_at ? dominicanTime(meter.last_report_at) : '—'}
                         </p>
                         <p className="mt-2 text-xs">Última actividad</p>
                         <p className="text-sm text-gray-200">
-                            {meter.last_seen ? new Date(meter.last_seen).toLocaleString('es-DO') : '—'}
+                            {meter.last_seen ? dominicanTime(meter.last_seen) : '—'}
                         </p>
 
                     </div>
@@ -266,7 +267,7 @@ export default function MetersData({ meter }: MetersDataProps) {
                                     tickLine={false}
                                     axisLine={false}
                                     tickFormatter={(value: string) =>
-                                        value.slice(11, 16)
+                                        dominicanClock(value)
                                     }
                                 />
 
@@ -277,7 +278,7 @@ export default function MetersData({ meter }: MetersDataProps) {
                                     axisLine={false}
                                 />
 
-                                <Tooltip
+                                <Tooltip labelFormatter={value => dominicanTime(String(value))}
                                     contentStyle={{
                                         backgroundColor: '#0c213b',
                                         border: '1px solid #17466b',
@@ -287,7 +288,6 @@ export default function MetersData({ meter }: MetersDataProps) {
                                     labelStyle={{
                                         color: '#9caec3'
                                     }}
-                                    labelFormatter={(value) => `Fecha: ${value}`}
                                     formatter={(value) => [
                                         `${value} ${meter.unit}`,
                                         'Consumo'
@@ -377,7 +377,7 @@ export default function MetersData({ meter }: MetersDataProps) {
                                     >
 
                                         <td className="p-3">
-                                            {reading.timestamp}
+                                            {dominicanTime(reading.timestamp)}
                                         </td>
 
                                         <td className="p-3">

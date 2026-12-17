@@ -1,4 +1,5 @@
 'use client'
+import { dominicanTime } from '@/services/dominicanTime'
 
 import { useState } from 'react'
 import type { Meter } from '@/services/api'
@@ -86,8 +87,8 @@ export default function MetersBoard({
                                 </td>
 
                                 <td className="p-2 text-xs">
-                                    <div>Reporte · {meter.last_report_at ? new Date(meter.last_report_at).toLocaleString('es-DO') : '—'}</div>
-                                    <div className="mt-1 text-teal-200">Actividad · {meter.last_seen ? new Date(meter.last_seen).toLocaleString('es-DO') : '—'}</div>
+                                    <div>Reporte · {meter.last_report_at ? dominicanTime(meter.last_report_at) : '—'}</div>
+                                    <div className="mt-1 text-teal-200">Actividad · {meter.last_seen ? dominicanTime(meter.last_seen) : '—'}</div>
                                 </td>
                                 <td className='p-2'>{meter.consumeToday}</td>
                             </tr>

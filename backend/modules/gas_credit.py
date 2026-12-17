@@ -55,7 +55,7 @@ def history(db, mid, limit=1):
 
 
 def view(q):
-    data = dict(q.result, id=q.id, created=q.created_at,kind=q.kind,sent=q.sent_at)
+    data = dict(q.result, id=q.id, created=q.created_at,kind=q.kind,sent=q.sent_at,received=q.received_at)
     return data
 
 
@@ -149,6 +149,26 @@ def cancel(mid: str,qid: str,user: Actor,db: DB):
     audit(db,f"gas.{q.kind}.cancel",user,q.id)
     db.commit()
     return view(q)
+
+
+def observe_valve(db, meter, host, stamp, fid=0):
+    """Record only an observed position, never send or retry from a status packet."""
+    rows = history(db, meter.id)
+    if not rows or rows[0].kind != "valve":
+        return False
+    q = rows[0]
+    r = q.result
+    if (r["state"] not in ("attempted", "review") or not q.sent_at
+            or aware(stamp) <= aware(q.sent_at) or r["code"] != meter.code
+            or r["origin"] != host or (fid and fid != q.fid)):
+        return False
+    observed = meter.gas_status & 3
+    if r.get("observed") != observed:
+        state = "confirmed" if observed == r["target"] else "review"
+        q.result = dict(r, state=state, observed=observed)
+        q.received_at = stamp
+        audit(db, "gas.valve."+state, target=q.id, company_id=meter.company_id)
+    return True
 
 
 def on_report(sock,peer,code,mid,data,pending):
