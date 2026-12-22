@@ -104,7 +104,7 @@ def dispatch(sock, peer, code, mid, pending):
     pending[mid] = (peer, query_id, frame)
 
 
-def receive_reply(frame, peer, pending):
+def receive_reply(frame, peer, pending, event=None):
     matches = [(mid, item) for mid,item in pending.items() if item[0]==peer and
                len(frame)>1 and frame[0]==item[2][0] and frame[-1]==item[2][1]]
     if len(matches)!=1:
@@ -152,6 +152,8 @@ def receive_reply(frame, peer, pending):
         q.result=result
         mark_contact(db,m,report=False)
         db.commit()
+        if event is not None:
+            event.update(meter=m.code, reply=result)
     del pending[mid]
     return True
 

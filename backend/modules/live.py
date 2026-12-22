@@ -24,8 +24,12 @@ async def listen():
             async with await psycopg.AsyncConnection.connect(dsn, autocommit=True, connect_timeout=5,
                     keepalives_idle=20, keepalives_interval=5, keepalives_count=3) as conn:
                 await conn.execute("LISTEN nm_change")
+                await conn.execute("LISTEN nm_gas_log")
                 connected.set()
                 async for notice in conn.notifies():
+                    if notice.channel == "nm_gas_log":
+                        logging.getLogger("uvicorn.error").info("GAS UDP %s", notice.payload)
+                        continue
                     for event in subscribers.get(notice.payload, ()):
                         event.set()
         except Exception:

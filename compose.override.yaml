@@ -1,5 +1,10 @@
 services:
   backend:
+    container_name: backend
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
     environment:
       FLEET_COMPANY_ID: ${FLEET_COMPANY_ID:-}
       GAS_SERVICE_ORIGINS: ${GAS_SERVICE_ORIGINS:-}

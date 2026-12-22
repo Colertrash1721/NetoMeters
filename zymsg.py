@@ -5,7 +5,9 @@ import socket
 from time import monotonic
 import struct
 from ipaddress import ip_address, ip_network
-from sqlalchemy import select
+from sqlalchemy import select, text
+from zoneinfo import ZoneInfo
+import json
 from infra.db import GasDiscovery, Session, engine, now, Meter, Reading, Company, CompanyService, MeterConfiguration
 from modules.meters import Measurement, ingest, mark_contact
 
@@ -40,7 +42,7 @@ def has_header(packet):
     return packet.startswith(HEADER[:4]) and packet[6:8] == HEADER[6:8]
 
 
-def process(packet, host, routes, *, peer=None, peers=None):
+def process(packet, host, routes, *, peer=None, peers=None, event=None):
     # Status/alarm frames have no meter code. Bind only to a recent full report
     # from the same endpoint and transport header, never to an IP alone.
     key = (peer, packet[:8])
@@ -55,6 +57,12 @@ def process(packet, host, routes, *, peer=None, peers=None):
         code = matches[0]
     else:
         code, data = decode(packet)
+    if event is not None:
+        event["meter"] = code
+        if short:
+            event["status" if packet[8] == 9 else "alarm"] = packet[9]
+        else:
+            event.update(data)
     networks = os.getenv("GAS_SOURCE_NETWORKS", "").split()
     if networks and not any(ip_address(host) in ip_network(n, strict=False) for n in networks):
         return "denied"
@@ -112,6 +120,17 @@ def process(packet, host, routes, *, peer=None, peers=None):
         return "recorded" if prev else "baseline"
 
 
+def publish(event):
+    payload = json.dumps(event, ensure_ascii=True)
+    log.info("GAS UDP %s", payload)
+    if engine.dialect.name == "postgresql":
+        try:
+            with engine.begin() as conn:
+                conn.execute(text("SELECT pg_notify('nm_gas_log', :payload)"), {"payload": payload})
+        except Exception:
+            log.exception("No se pudo duplicar el registro UDP en backend")
+
+
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     routes = dict(item.split("=") for item in os.environ["ZYMSG_ROUTES"].split())
@@ -124,18 +143,23 @@ if __name__ == "__main__":
         log.info("UDP 20131 listening, routes=%s", len(routes))
         while True:
             packet, (host, port) = sock.recvfrom(2048)
+            event = dict(time=now().astimezone(ZoneInfo("America/Santo_Domingo")).isoformat(),
+                         source=host, port=port, bytes=len(packet), meter=None)
+            result = "processing failed"
             try:
                 peer = (host, port)
                 frame = packet[len(HEADER):] if has_header(packet) else packet
-                if frame and frame[-1] != 0 and receive_reply(frame, peer, pending):
+                if frame:
+                    event["opcode"] = frame[0]
+                if frame and frame[-1] != 0 and receive_reply(frame, peer, pending, event=event):
                     result = "query answered"
                 else:
-                    result = process(packet, host, routes, peer=peer, peers=peers)
+                    result = process(packet, host, routes, peer=peer, peers=peers, event=event)
                     if result in ("baseline", "recorded", "unchanged"):
                         code, data = decode(packet)
                         if (has_header(packet) and packet[8:23] == bytes([2]) + code.encode() and
                                 on_report(sock,peer,code,routes[code],data,pending)):
-                            log.info("Physical operation attempted once for %s", code)
+                            event["operation"] = "attempted"
                             continue
                         dispatch(sock, peer, code, routes[code], pending)
             except ValueError:
@@ -143,5 +167,6 @@ if __name__ == "__main__":
             except Exception:
                 log.exception("processing failed")
                 continue
-            log.info("UDP source=%s bytes=%d result=%s", host, len(packet), result)
+            finally:
+                publish(dict(event, result=result))
 
